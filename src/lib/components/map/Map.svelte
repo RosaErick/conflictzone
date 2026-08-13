@@ -511,7 +511,16 @@
 	</div>
 
 	<div class="relative mt-3 h-[28rem] border border-rule dark:border-rule-dark">
-		<div bind:this={container} class="absolute inset-0"></div>
+		<!-- `h-full w-full`, NOT `absolute inset-0`.
+		     MapLibre stamps `.maplibregl-map` on this element, and its stylesheet
+		     ships with no `@layer` at all. Unlayered CSS beats layered CSS, and
+		     Tailwind v4 puts utilities in `@layer utilities` — so
+		     `.maplibregl-map{position:relative}` overrides `.absolute`, `inset-0`
+		     stops resolving to anything, and the element collapses to height 0.
+		     The map then renders into a 0-tall box: no error, no "loading" state,
+		     just an empty frame. Sizing by height instead of by inset sidesteps
+		     the whole cascade fight. -->
+		<div bind:this={container} class="h-full w-full"></div>
 
 		{#if !ready && !error}
 			<p
