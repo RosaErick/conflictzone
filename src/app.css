@@ -8,7 +8,15 @@
 	/* --- Surfaces ---------------------------------------------------------
 	   Warm near-white, not blue-grey. These exact values were the ground the
 	   palette contrast checks ran against (see docs/design-system.md) — they
-	   are load-bearing, not decoration. */
+	   are load-bearing, not decoration.
+
+	   ⚠️ These are the LIGHT values. The dark theme REDEFINES these same
+	   variables below; it does not introduce parallel names. That distinction
+	   is the whole ballgame: `text-ink` compiles to `color: var(--color-ink)`
+	   once, so switching the theme has to change what `--color-ink` *is*.
+	   Declaring a separate `--color-ink-dark` only creates a second utility
+	   (`text-ink-dark`) that nothing switches to — which is exactly the bug
+	   that shipped a dark page with near-black text on 2026-08-13. */
 	--color-surface: #fcfcfb;
 	--color-surface-sunk: #f4f4f1;
 	--color-ink: #16150f;
@@ -17,6 +25,14 @@
 	--color-rule: #e0dfd8;
 	--color-rule-strong: #c4c2b8;
 
+	/* --- Accent -----------------------------------------------------------
+	   ONE job: current selection. Not a brand wash. See viz/colors.ts. */
+	--color-accent: #c2410c;
+
+	/* The `-dark` names below are NOT a second palette — they are the dark
+	   steps, exposed as their own utilities so a component can reference a
+	   dark value explicitly when it has to (the map's WebGL chrome does).
+	   Ordinary UI should use the base names and let the theme switch. */
 	--color-surface-dark: #1a1a19;
 	--color-surface-sunk-dark: #232320;
 	--color-ink-dark: #f7f7f4;
@@ -24,10 +40,6 @@
 	--color-ink-faint-dark: #75736a;
 	--color-rule-dark: #33322e;
 	--color-rule-strong-dark: #4a4842;
-
-	/* --- Accent -----------------------------------------------------------
-	   ONE job: current selection. Not a brand wash. See viz/colors.ts. */
-	--color-accent: #c2410c;
 	--color-accent-dark: #f97316;
 
 	/* --- Type -------------------------------------------------------------
@@ -46,15 +58,27 @@
 	--radius-md: 3px;
 }
 
+/* The dark theme REDEFINES the base tokens — it does not add new ones. Every
+   `text-ink` / `bg-surface` / `border-rule` in the app follows automatically,
+   with no `dark:` variant at the call site.
+
+   Specificity note: Tailwind emits the @theme vars on `:root` (0,1,0);
+   `html[data-theme='dark']` is (0,1,1) on the same element, so it wins. */
+html[data-theme='dark'] {
+	--color-surface: #1a1a19;
+	--color-surface-sunk: #232320;
+	--color-ink: #f7f7f4;
+	--color-ink-muted: #a8a69c;
+	--color-ink-faint: #75736a;
+	--color-rule: #33322e;
+	--color-rule-strong: #4a4842;
+	--color-accent: #f97316;
+}
+
 @layer base {
 	html {
 		background: var(--color-surface);
 		color: var(--color-ink);
-	}
-
-	html[data-theme='dark'] {
-		background: var(--color-surface-dark);
-		color: var(--color-ink-dark);
 	}
 
 	body {
@@ -85,12 +109,11 @@
 
 	/* Focus is always visible and always the accent — the one other place the
 	   accent is allowed, because focus IS a selection. */
+	/* --color-accent already switches with the theme, so this needs no dark
+	   counterpart. */
 	:focus-visible {
 		outline: 2px solid var(--color-accent);
 		outline-offset: 2px;
-	}
-	html[data-theme='dark'] :focus-visible {
-		outline-color: var(--color-accent-dark);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
