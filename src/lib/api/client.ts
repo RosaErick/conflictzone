@@ -35,10 +35,26 @@ export type QueryParamValue =
 export type QueryParams = Record<string, QueryParamValue>;
 
 /**
- * Builds a URL with query parameters, filtering out undefined/null values
+ * Builds a URL with query parameters, filtering out undefined/null values.
+ *
+ * `API_CONFIG.BASE_URL` has two legal shapes and both have to work here:
+ *
+ *   - absolute (`http://host`) — production build
+ *   - relative (`/api`)        — dev, the Vite proxy prefix (see api/config.ts)
+ *
+ * `new URL('/occurrences/', '/api')` throws `Invalid base URL`: a relative
+ * string is not a legal base. And even with an origin, `new URL('/occurrences/',
+ * 'http://host/api')` would DROP the `/api` prefix, because an endpoint
+ * starting with "/" replaces the base's whole path. So the relative case is
+ * concatenated by hand and anchored to the page origin — which also keeps the
+ * request same-origin, the entire point of the proxy.
  */
 function buildUrl(endpoint: string, params?: QueryParams): string {
-  const url = new URL(endpoint, API_CONFIG.BASE_URL);
+  const base = API_CONFIG.BASE_URL;
+  const isAbsolute = /^https?:\/\//i.test(base);
+  const url = isAbsolute
+    ? new URL(endpoint, base)
+    : new URL(`${base.replace(/\/$/, '')}${endpoint}`, location.origin);
 
   if (params) {
     Object.entries(params).forEach(([key, value]) => {

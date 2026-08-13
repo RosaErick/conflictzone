@@ -15,6 +15,16 @@ export default defineConfig(({ mode }) => {
 	const apiTarget = env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 	return {
+		// MapLibre spawns its tile worker with `new Worker(new URL(...))`. Vite's
+		// dep pre-bundler rewrites that URL to a file it never emits, so in dev the
+		// worker 404s at
+		//   /node_modules/.vite/deps/maplibre-gl-worker.mjs
+		// The failure is silent in the worst way: the canvas IS created, no error
+		// event fires, but no tile is ever decoded — so the map sits on
+		// "Carregando o mapa…" forever and looks like a data problem. Excluding
+		// maplibre from pre-bundling leaves its worker URL intact.
+		optimizeDeps: { exclude: ['maplibre-gl'] },
+
 		server: {
 			proxy: {
 				// `/api/occurrences/stats/` → `<apiTarget>/occurrences/stats/`.
