@@ -40,17 +40,36 @@ Seam: `lib/data/dateRange.ts` (parse, clamp, presets — puro) e o componente.
 ### AC-3 — Piso do dataset é duro
 
 **Dado** uma data anterior a 2020-01-01
-**Quando** ela é digitada ou escolhida
-**Então** ela é rejeitada ou presa ao piso
+**Quando** ela é **digitada**
+**Então** ela é rejeitada e o período não muda
+
+**Dado** a mesma data
+**Quando** ela vem de **preset ou calendário**
+**Então** ela é presa ao piso
 
 *O dataset não existe antes disso; permitir é oferecer um recorte vazio como se
 fosse um achado.*
 
+> A redação original dizia "rejeitada **ou** presa", que é um critério com "ou" —
+> não dá para descrever a execução que o faz falhar. Separado em dois durante a
+> implementação: **texto digitado é rejeitado** (corrigir uma data debaixo do
+> dedo de quem digita é pior que sinalizar), **preset e calendário são presos**
+> (ali o gesto é escolher, e prender é o comportamento esperado). Mesma divisão
+> vale para o AC-4.
+
 ### AC-4 — Teto é hoje
 
 **Dado** uma data no futuro
-**Quando** ela é digitada ou escolhida
-**Então** ela é rejeitada ou presa a hoje
+**Quando** ela é **digitada**
+**Então** ela é rejeitada e o período não muda
+
+**Dado** a mesma data
+**Quando** ela vem de **preset ou calendário**
+**Então** ela é presa a hoje
+
+*Comparação em granularidade de **dia**: `getMaxDate()` devolve o instante atual
+com hora, então comparar por instante faria "hoje" ser válido de manhã e
+inválido à noite.*
 
 ### AC-5 — Início depois do fim é resolvido
 

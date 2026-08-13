@@ -13,14 +13,27 @@
   Rampa sequencial de matiz única substitui a rampa de duas matizes anterior
   (ADR-004).
 
-## A fazer — specs escritas
+## Specs
 
-| Spec | O quê |
+| Spec | Estado |
 |---|---|
-| [`specs/00-shell/`](specs/00-shell/) | Casco: layout em camadas, tema, rotas, URL como estado |
-| [`specs/01-lede/`](specs/01-lede/) | A frase computada + os pisos que a calam |
-| [`specs/02-map/`](specs/02-map/) | Paridade do mapa + coroplético + consertar a densidade |
-| [`specs/03-datepicker/`](specs/03-datepicker/) | Seletor de período, paridade integral |
+| [`specs/00-shell/`](specs/00-shell/) | ✅ rotas, tema, URL como estado, proveniência. `/sobre` prerenderizada **verificada na saída do build**. Falta compor as figuras e a tabela |
+| [`specs/01-lede/`](specs/01-lede/) | ✅ `buildLede()` puro, AC-1…AC-10 testados, ligado ao recorte (AC-11) |
+| [`specs/02-map/`](specs/02-map/) | ⏳ em execução |
+| [`specs/03-datepicker/`](specs/03-datepicker/) | ✅ regras puras + widget; AC-1…AC-6, AC-8 testados; AC-7/9/10 verificação manual |
+| [`specs/04-figures/`](specs/04-figures/) | 📝 escrita, não implementada |
+
+### Defeitos de spec achados na implementação
+
+Registro porque criterio ruim é bug de spec, não de código:
+
+- **`01-lede` AC-10 não falha sozinho.** Com piso de 30, um período anterior
+  zerado já é silenciado pelo AC-3 — AC-10 é subconjunto do AC-3. Guarda mantida
+  como defesa em profundidade, mas não conta como cobertura independente.
+- **`03-datepicker` AC-3/AC-4 diziam "rejeitada ou presa".** Critério com "ou"
+  não é falsificável. Separado: digitado é rejeitado, preset/calendário é preso.
+- **`04-figures`** já nasceu corrigindo a forma da tendência (small multiples em
+  vez de três séries num eixo) — ver a spec.
 
 ## Cortado deliberadamente (ADR-010)
 

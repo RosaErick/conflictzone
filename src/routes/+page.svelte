@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Provenance from '$lib/components/Provenance.svelte';
 	import Lede from '$lib/components/Lede.svelte';
+	import DateRange from '$lib/components/DateRange.svelte';
 	import { createFilterState } from '$lib/state/filters.svelte';
 	import {
 		createStatsQuery,
@@ -58,7 +59,13 @@
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
 
 	<section aria-label="Filtros" class="panel mt-10">
-		<!-- slot: <DateRange /> — spec 03-datepicker — + demais filtros -->
+		<div class="flex flex-wrap items-center gap-4">
+			<DateRange
+				value={filters.value.dateRange}
+				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
+			/>
+			<!-- slot: tipo, polícia, vítimas, horário -->
+		</div>
 	</section>
 
 	<!-- ── Camada 2 — jornalista: as figuras que sustentam a frase ──────── -->
