@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DENSITY_RAMP } from '$lib/viz/colors';
+import { DENSITY_RAMP, SEVERITY } from '$lib/viz/colors';
 import {
 	CLUSTER_BREAKS,
 	LAYERS_BY_MODE,
@@ -12,6 +12,7 @@ import {
 	mapLayers,
 	severityColor,
 	severityLegend,
+	severityRadius,
 	themePaint,
 	toDensityGeoJSON,
 	toPointsGeoJSON
@@ -70,19 +71,35 @@ describe('agrupamentos', () => {
 });
 
 describe('gravidade', () => {
-	it('AC-5: legenda e camada de ponto usam os mesmos hex da rampa', () => {
+	// Estes dois testes afirmavam que gravidade era pintada com degraus do
+	// `DENSITY_RAMP` — o design anterior, em que os tres estados eram tons do
+	// mesmo laranja e ficavam indistinguiveis num ponto de 4-8 px. Gravidade
+	// virou paleta propria de tres matizes (`SEVERITY`). O AC-5 nao mudou: o que
+	// ele exige e que legenda e camada nao divirjam, e e isso que se afirma aqui.
+	it('AC-5: legenda e camada de ponto usam os mesmos hex de SEVERITY', () => {
 		const color = severityColor('light');
-		for (const row of severityLegend('light')) {
+		const rows = severityLegend('light');
+		expect(rows).toHaveLength(3);
+		for (const row of rows) {
 			expect(color).toContain(row.color);
-			expect(DENSITY_RAMP.light).toContain(row.color);
+			expect(Object.values(SEVERITY.light)).toContain(row.color);
 		}
 	});
 
-	it('AC-5: mais grave é mais escuro na rampa', () => {
+	it('AC-5: os tres estados de gravidade sao matizes distintas', () => {
 		const rows = severityLegend('light');
-		const index = (hex: string) => DENSITY_RAMP.light.indexOf(hex as never);
-		expect(index(rows[0].color)).toBeGreaterThan(index(rows[1].color));
-		expect(index(rows[1].color)).toBeGreaterThan(index(rows[2].color));
+		expect(new Set(rows.map((r) => r.color)).size).toBe(3);
+		// E nenhuma pode ser degrau da rampa sequencial, senao a distincao entre
+		// "estado" e "magnitude" volta a se perder.
+		for (const row of rows) {
+			expect(DENSITY_RAMP.light).not.toContain(row.color);
+		}
+	});
+
+	it('AC-5: a ordem de gravidade tambem esta no tamanho, nao so na cor', () => {
+		const radius = JSON.stringify(severityRadius());
+		expect(radius).toContain('fatalities');
+		expect(radius).toContain('injuries');
 	});
 });
 
@@ -96,7 +113,11 @@ describe('densidade', () => {
 		for (const row of densityLegendRows('light')) {
 			expect(color).toContain(row.color);
 		}
-		expect(densityLegendRows('light').map((r) => r.color)).toEqual([...DENSITY_RAMP.light]);
+		// Quatro degraus, nao cinco: o mais claro nao e pintado pelo gradiente
+		// (vira mancha suja sobre o basemap), entao tambem nao aparece na legenda.
+		expect(densityLegendRows('light').map((r) => r.color)).toEqual([
+			...DENSITY_RAMP.light.slice(1)
+		]);
 	});
 
 	it('AC-1: as células da API viram a fonte do heatmap sem reinterpretação', () => {

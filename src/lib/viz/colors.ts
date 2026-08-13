@@ -71,6 +71,38 @@ export function densityLegend(mode: Mode = 'light') {
 	return DENSITY_RAMP[mode].map((color, i) => ({ color, label: labels[i] }));
 }
 
+// --- Severity: the state of a single incident -----------------------------
+// Three STATES (has deaths / has injuries / neither), not three magnitudes, so
+// they get three distinguishable hues — not three steps of one ramp. Painting
+// them as ramp steps is what made every dot on the map read as the same orange.
+//
+// Validated (dataviz/scripts/validate_palette.js, `--pairs all`, because on a
+// map every pair can sit side by side):
+//   light #c0392b,#eda100,#2a78d6 → all checks pass; worst pair CVD ΔE 22.7
+//   dark  #e66767,#eda100,#3987e5 → CVD ΔE 12.9, normal ΔE 17.1, contrast pass
+//
+// ⚠️ DOCUMENTED EXCEPTION: in dark mode the amber sits at OKLab L 0.764, above
+// the 0.67 band ceiling — a FAIL on the lightness-band check. Kept deliberately.
+// Every *separation* check passes, and the band is about consistent visual
+// weight, not legibility (a bright amber on a dark ground is not washed out).
+// The alternative that clears the band swaps amber for green, which introduces
+// a red↔green pair at ΔE 6.5 protan — worse for exactly the readers the check
+// protects. Revisit only with a candidate that clears both.
+export const SEVERITY = {
+	light: { fatal: '#c0392b', injury: '#eda100', none: '#2a78d6' },
+	dark: { fatal: '#e66767', injury: '#eda100', none: '#3987e5' }
+} as const;
+
+/** Legend rows for severity — same constants the layers paint with. */
+export function severityLegend(mode: Mode = 'light') {
+	const s = SEVERITY[mode];
+	return [
+		{ color: s.fatal, label: 'Com mortes' },
+		{ color: s.injury, label: 'Com feridos' },
+		{ color: s.none, label: 'Sem vítimas' }
+	];
+}
+
 // --- Categorical: identity ------------------------------------------------
 // Fixed slot order, assigned by entity and NEVER by rank — a filter that drops
 // a series must not repaint the survivors. Three slots is the whole budget: the

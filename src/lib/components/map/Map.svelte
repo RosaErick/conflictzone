@@ -50,6 +50,9 @@
 		LAYER_CLUSTERS,
 		LAYER_POINTS,
 		SOURCE_DENSITY,
+		LAYER_HEATMAP,
+		heatmapWeight,
+		maxCellCount,
 		SOURCE_HOODS,
 		SOURCE_POINTS,
 		mapLayers,
@@ -371,9 +374,17 @@
 	});
 
 	// Células de densidade — AC-1: a camada é alimentada pela grade da API.
+	// O peso é renormalizado pela célula mais cheia deste recorte: um teto fixo
+	// fazia o heatmap sumir quando as contagens eram baixas (ver layers.ts).
 	$effect(() => {
-		if (!ready) return;
-		setData(SOURCE_DENSITY, toDensityGeoJSON(density.data?.features));
+		if (!ready || !map) return;
+		const cells = density.data?.features;
+		setData(SOURCE_DENSITY, toDensityGeoJSON(cells));
+		map.setPaintProperty(
+			LAYER_HEATMAP,
+			'heatmap-weight',
+			heatmapWeight(maxCellCount(cells)) as never
+		);
 	});
 
 	// Coroplético.
@@ -471,22 +482,30 @@
 		<p class="max-w-prose text-sm text-ink-muted dark:text-ink-muted-dark">{caption}</p>
 
 		<div class="flex flex-wrap items-center gap-3">
+			<!-- `<select>` nativo, não `<input list>` + `<datalist>`.
+			     O datalist mostrava a CONTAGEM (o texto da option) em vez do nome do
+			     bairro, não parecia um campo de escolha, e escolher um item não
+			     movia o mapa — o `change` de um input com datalist não é confiável
+			     entre navegadores. Um select resolve os três de uma vez: mostra o
+			     rótulo certo, se anuncia como escolha, e dispara `change` na hora. -->
 			<label class="flex items-center gap-1.5 text-xs">
-				<span class="text-ink-muted dark:text-ink-muted-dark">Ir para bairro</span>
-				<input
-					list="cz-neighborhoods"
+				<span class="text-ink-muted">Ir para bairro</span>
+				<select
 					bind:value={hoodQuery}
 					onchange={() => goToNeighborhood(hoodQuery)}
-					placeholder="Buscar…"
 					disabled={centroids.length === 0}
-					class="w-40 border border-rule bg-surface px-2 py-1 text-ink disabled:opacity-50 dark:border-rule-dark dark:bg-surface-dark dark:text-ink-dark"
-				/>
+					class="w-52 border border-rule bg-surface px-2 py-1 text-ink disabled:opacity-50"
+				>
+					<option value="">
+						{centroids.length === 0 ? 'Sem bairros no recorte' : 'Selecione um bairro…'}
+					</option>
+					{#each centroids as centroid (centroid.neighborhood)}
+						<option value={centroid.neighborhood}>
+							{centroid.neighborhood} ({centroid.count})
+						</option>
+					{/each}
+				</select>
 			</label>
-			<datalist id="cz-neighborhoods">
-				{#each centroids as centroid (centroid.neighborhood)}
-					<option value={centroid.neighborhood}>{centroid.count}</option>
-				{/each}
-			</datalist>
 
 			<fieldset class="flex items-center gap-0 border border-rule dark:border-rule-dark">
 				<legend class="sr-only">Modo de exibição do mapa</legend>
