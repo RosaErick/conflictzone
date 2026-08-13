@@ -19,7 +19,7 @@
 |---|---|
 | [`specs/00-shell/`](specs/00-shell/) | ✅ rotas, tema, URL como estado, proveniência. `/sobre` prerenderizada **verificada na saída do build**. Falta compor as figuras e a tabela |
 | [`specs/01-lede/`](specs/01-lede/) | ✅ `buildLede()` puro, AC-1…AC-10 testados, ligado ao recorte (AC-11) |
-| [`specs/02-map/`](specs/02-map/) | ⏳ em execução |
+| [`specs/02-map/`](specs/02-map/) | ✅ densidade consertada e mutation-testada; 3 modos; AC-8 verificado no build. Coroplético pronto mas **sem asset** (licença) |
 | [`specs/03-datepicker/`](specs/03-datepicker/) | ✅ regras puras + widget; AC-1…AC-6, AC-8 testados; AC-7/9/10 verificação manual |
 | [`specs/04-figures/`](specs/04-figures/) | 📝 escrita, não implementada |
 
@@ -32,6 +32,12 @@ Registro porque criterio ruim é bug de spec, não de código:
   como defesa em profundidade, mas não conta como cobertura independente.
 - **`03-datepicker` AC-3/AC-4 diziam "rejeitada ou presa".** Critério com "ou"
   não é falsificável. Separado: digitado é rejeitado, preset/calendário é preso.
+- **`02-map` afirmava que `cellForZoom` e a precedência do `mapPrefs` já estavam
+  portados e testados.** Os dois eram falsos: `cellForZoom` nunca existiu no
+  React (ver acima) e `mapPrefs` não tem teste nem lê a URL, apesar do
+  comentário no topo dele descrever a precedência como se implementasse. A spec
+  mandava *"confirmar antes de reimplementar"* — foi só por isso que o erro não
+  virou código faltando.
 - **`04-figures`** já nasceu corrigindo a forma da tendência (small multiples em
   vez de três séries num eixo) — ver a spec.
 
@@ -41,16 +47,52 @@ Onboarding tour · toggle comparar-períodos · toggle denso/confortável · tab
 superfície principal (vai para `/dados`) · timeline do mapa (só volta com
 auto-play).
 
-## Herdado do repo React — resolver aqui
+## Herdado do repo React — resolvido
 
-- [ ] **🐛 Densidade do mapa nunca funcionou.** `useDensity` exigia
-  `Boolean(params?.bbox)`, mas o chamador passava sem bbox de propósito
-  ("densidade da cidade inteira"). A query **nunca habilitou**: o modo heatmap
-  vinha caindo silenciosamente em pesar os 2.000 pontos crus, e
-  `/occurrences/density/` não era chamado por ninguém. Paridade do mapa aqui
-  significa paridade com a **intenção**, não com o comportamento. → `specs/02-map`
-- [ ] **Coroplético.** Deixa de ser ⛔ de backend e vira asset estático
-  (ADR-009). Verificar arquivo e licença do data.rio/IPP antes de commitar.
+- [x] **🐛 Densidade do mapa nunca funcionou.** `useDensity` exigia
+  `Boolean(params?.bbox)`, mas o chamador passava sem bbox de propósito. A query
+  **nunca habilitou** e `/occurrences/density/` não era chamado por ninguém.
+  Corrigido: o único gate agora é o modo do mapa. **Mutation-testado** —
+  reintroduzir a condição derruba 4 testes (AC-1, os dois AC-2, AC-15) e
+  removê-la deixa verde de novo, então o teste mede o bug e não é só rótulo.
+- [x] **CSS do MapLibre duplicado.** O `import()` dinâmico do CSS era processado
+  pelas duas passadas do build e emitia duas cópias de 83 kB diferindo só em
+  prefixo `-webkit-`; uma ficava órfã. CSS virou import estático (o JS continua
+  dinâmico, que é o que importa para o AC-8). Build 1,5M → 1,4M.
+- [x] **Dívida do `MapMode`.** O union só conhecia dois modos; gravar
+  `coropletico` fazia `readMapPrefs()` devolver `null` e **levar a viewport
+  junto**. Union e `isValidMode` unificados no módulo puro.
+
+### 🚨 O roadmap do React mente sobre `cellForZoom`
+
+Ele marca **`[x]` feito**: *"`cell` adaptativo no heatmap — `cellForZoom`
+(`lib/map.ts`) em faixas (0.02 / 0.01 / 0.005)"*. **Essa função não existe em
+lugar nenhum daquele repositório.** O app manda `DENSITY_CELL = 0.01` fixo.
+
+Então a densidade do React estava quebrada em três camadas ao mesmo tempo: a
+query nunca habilitava, a célula era fixa apesar do doc afirmar o contrário, e
+eu propaguei a afirmação falsa para a spec `02-map` antes de conferir. Escrito
+aqui porque é o caso exemplar do que o `CLAUDE.md` quer dizer com *doc
+desatualizado = bug* — o doc não estava desatualizado, estava **errado desde o
+começo**, e custou tempo de quem confiou nele.
+
+`cellForZoom` agora existe de verdade, em `lib/query/density.ts`, em degraus
+discretos (a célula é chave de cache; contínua refetcharia a cada clique da
+roda do mouse).
+
+## Bloqueado
+
+- [ ] **Coroplético — asset de bairros.** Fonte confirmada real: data.rio / IPP,
+  `PCRJ::limite-de-bairros`, 166 polígonos, campo de nome `nome`,
+  `copyrightText` "Prefeitura da Cidade do Rio de Janeiro". **Nenhuma licença é
+  declarada na metadata da camada** — sem CC-BY, sem ODbL, sem termos. O Decreto
+  Rio 38.474/2014 institui dados abertos e uma thread de 2014 do OSM alega ODbL,
+  mas nenhum dos dois é declaração de licença anexada a este dataset. **Arquivo
+  não baixado, não medido e não commitado.** O código do coroplético está pronto
+  e testado contra fixture; `Map.svelte` busca `/bairros-rio.geojson` em runtime
+  e degrada com mensagem visível quando ausente. **Decisão sua:** aceitar o risco
+  de licença, pedir esclarecimento ao IPP, ou procurar outra fonte.
+- [ ] **Centroide de bairro pelo polígono** — depende do asset acima.
 - [ ] **Export de imagem do mapa.** Exige `preserveDrawingBuffer: true`, que tem
   custo contínuo de performance. **Gatilho:** demanda real.
 - [ ] **Acessibilidade & i18n.** Strings PT-BR hardcoded. Adiado, como no React.
