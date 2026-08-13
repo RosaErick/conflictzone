@@ -1,6 +1,15 @@
 <script lang="ts">
 	import Provenance from '$lib/components/Provenance.svelte';
+	import Lede from '$lib/components/Lede.svelte';
 	import { createFilterState } from '$lib/state/filters.svelte';
+	import {
+		createStatsQuery,
+		createPreviousStatsQuery,
+		createByNeighborhoodQuery
+	} from '$lib/query/stats';
+	import { filtersToApiParams } from '$lib/data/filters';
+	import { resolveDataState } from '$lib/data/dataState';
+	import { buildLede } from '$lib/data/lede';
 
 	// The vertical order below IS the argument (docs/decisions.md ADR-001):
 	// resident → journalist → analyst, descending. It is expressed as document
@@ -8,13 +17,38 @@
 	// page. Do not hoist the controls back above the finding; that is the console
 	// convention this project deliberately left behind (spec 00-shell AC-1).
 	const filters = createFilterState();
+
+	const params = $derived(filtersToApiParams(filters.value));
+
+	const stats = createStatsQuery(() => params);
+	const previousStats = createPreviousStatsQuery(() => params);
+	const byNeighborhood = createByNeighborhoodQuery(() => params);
+
+	// spec 01-lede AC-11: the lede follows the recorte. It is derived from the
+	// queries, so a filter change flows params → query → lede with no extra
+	// wiring. `buildLede` stays pure and unaware that filters exist.
+	const lede = $derived(
+		buildLede({
+			state: resolveDataState({
+				isLoading: stats.isLoading,
+				error: stats.error,
+				hasData: Boolean(stats.data)
+			}),
+			params,
+			stats: stats.data,
+			previousStats: previousStats.data,
+			// by-neighborhood degrades gracefully: if it fails, the lede simply
+			// omits the concentration clause rather than blocking the whole thing.
+			byNeighborhood: byNeighborhood.data?.data ?? null
+		})
+	);
 </script>
 
 <main class="mx-auto max-w-6xl px-6 py-10">
 	<!-- ── Camada 1 — morador: o achado, depois o mapa ──────────────────── -->
 
 	<section aria-label="Resumo do período">
-		<!-- slot: <Lede /> — spec 01-lede -->
+		<Lede {lede} />
 	</section>
 
 	<section aria-label="Mapa de ocorrências" class="mt-8">
@@ -30,7 +64,7 @@
 	<!-- ── Camada 2 — jornalista: as figuras que sustentam a frase ──────── -->
 
 	<section aria-label="Figuras" class="panel mt-10">
-		<!-- slots: tendência, concentração por bairro, hora × dia -->
+		<!-- slots: tendência, concentração por bairro, hora × dia — spec 04-figures -->
 	</section>
 
 	<!-- ── Camada 3 — analista: proveniência e a saída para os dados ────── -->

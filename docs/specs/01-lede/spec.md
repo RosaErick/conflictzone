@@ -104,6 +104,14 @@ sobre 8→9 é ruído apresentado como achado.*
 **Quando** o lede é construído
 **Então** ele não faz afirmação de variação percentual
 
+> ⚠️ **Este critério não consegue falhar sozinho.** Com
+> `MIN_INCIDENTS_FOR_TREND = 30`, um período anterior de 0 já é silenciado pelo
+> piso do AC-3 — o cenário do AC-10 é um subconjunto do cenário do AC-3.
+> Descoberto na implementação. O critério e a guarda ficam como defesa em
+> profundidade (se algum dia o piso baixar de 1, o AC-10 volta a ser o único a
+> segurar a divisão por zero), mas **não conte com ele como cobertura
+> independente**.
+
 ### AC-11 — O lede acompanha o recorte
 
 **Dado** um lede renderizado e uma mudança de filtro que altera as contagens
