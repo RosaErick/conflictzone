@@ -66,7 +66,7 @@
 
 	<FigureState {state} {theme} height={barsHeight(MAX_ROWS)}>
 		<div
-			{@attach plotAttach((width) => barOptions(data, { mode: theme, width, rows: MAX_ROWS }))}
+			{@attach plotAttach((width) => barOptions(data, { mode: theme, width }))}
 		></div>
 
 		<!-- AC-12: os mesmos números sem depender de cor nem de forma. -->

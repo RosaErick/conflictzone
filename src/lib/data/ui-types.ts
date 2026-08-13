@@ -13,6 +13,13 @@ export interface Incident {
   time: string;
   region: string;
   neighborhood: string;
+  /**
+   * Endereço aproximado, como o provedor registrou ("Rua Tonelero - Copacabana,
+   * Rio de Janeiro - RJ, Brasil"). A API sempre devolveu isto e o modelo de UI
+   * descartava — e é a informação mais útil num popup de mapa, porque responde
+   * "onde exatamente", que é justamente o que o ponto sozinho não diz.
+   */
+  address: string;
   type: string;
   fatalities: number;
   injuries: number;

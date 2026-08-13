@@ -4,8 +4,12 @@
 	import DateRange from '$lib/components/DateRange.svelte';
 	import Filters from '$lib/components/Filters.svelte';
 	import Map from '$lib/components/map/Map.svelte';
+	import Figures from '$lib/components/figures/Figures.svelte';
+	import { toggleType } from '$lib/components/figures/Types.svelte';
 	import { page } from '$app/state';
 	import { createFilterState } from '$lib/state/filters.svelte';
+	import type { ThemeState } from '$lib/state/theme.svelte';
+	import { getContext } from 'svelte';
 	import { createFilterOptionsQuery } from '$lib/query/filters';
 	import {
 		createStatsQuery,
@@ -22,6 +26,9 @@
 	// page. Do not hoist the controls back above the finding; that is the console
 	// convention this project deliberately left behind (spec 00-shell AC-1).
 	const filters = createFilterState();
+	// O mapa, os plots e a grade hora×dia desenham fora do CSS e precisam do
+	// valor absoluto do tema — daí ele descer explicitamente até eles.
+	const theme = getContext<ThemeState>('cz:theme');
 
 	const params = $derived(filtersToApiParams(filters.value));
 
@@ -66,7 +73,7 @@
 		<!-- The map owns its own three queries and its own error state, so a WebGL
 		     or chunk failure stays inside this section (spec 02-map AC-14).
 		     `urlMode` beats localStorage (AC-9). -->
-		<Map params={params} urlMode={page.url.searchParams.get('mapa')} />
+		<Map params={params} urlMode={page.url.searchParams.get('mapa')} theme={theme.value} />
 	</section>
 
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
@@ -89,7 +96,16 @@
 	<!-- ── Camada 2 — jornalista: as figuras que sustentam a frase ──────── -->
 
 	<section aria-label="Figuras" class="panel mt-10">
-		<!-- slots: tendência, concentração por bairro, hora × dia — spec 04-figures -->
+		<Figures
+			{params}
+			theme={theme.value}
+			selectedTypes={filters.value.incidentTypes}
+			onToggleType={(type) =>
+				filters.set({
+					...filters.value,
+					incidentTypes: toggleType(filters.value.incidentTypes, type)
+				})}
+		/>
 	</section>
 
 	<!-- ── Camada 3 — analista: proveniência e a saída para os dados ────── -->

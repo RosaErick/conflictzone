@@ -127,6 +127,75 @@ html[data-theme='dark'] {
 	}
 }
 
+/* --- Chrome do popup do MapLibre ------------------------------------------
+   Deliberadamente FORA de `@layer`: a folha do MapLibre também é, e CSS sem
+   layer vence CSS em layer. Escrever isto dentro de `@layer base` perderia para
+   `.maplibregl-popup-content{background:#fff}` e o popup continuaria branco no
+   tema escuro — o mesmo mecanismo que colapsava o container do mapa.
+
+   O MapLibre desenha a "seta" com border-color, então cada âncora precisa da
+   sua regra; sem isso a seta fica branca apontando para um cartão escuro. */
+.maplibregl-popup-content {
+	background: var(--color-surface);
+	color: var(--color-ink);
+	border: 1px solid var(--color-rule);
+	border-radius: var(--radius-md);
+	padding: 0.875rem 1rem;
+	box-shadow: 0 6px 24px rgb(0 0 0 / 0.14);
+	font-family: var(--font-sans);
+}
+
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+	border-bottom-color: var(--color-surface);
+}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+	border-top-color: var(--color-surface);
+}
+.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+	border-right-color: var(--color-surface);
+}
+.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+	border-left-color: var(--color-surface);
+}
+
+.maplibregl-popup-close-button {
+	color: var(--color-ink-faint);
+	font-size: 1.125rem;
+	line-height: 1;
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: var(--radius-sm);
+	transition: color 150ms ease, background-color 150ms ease;
+}
+.maplibregl-popup-close-button:hover {
+	background: var(--color-surface-sunk);
+	color: var(--color-ink);
+}
+
+/* Os controles do MapLibre também nascem brancos. */
+.maplibregl-ctrl-group {
+	background: var(--color-surface);
+	border: 1px solid var(--color-rule);
+	box-shadow: none;
+}
+.maplibregl-ctrl-group button + button {
+	border-top: 1px solid var(--color-rule);
+}
+.maplibregl-ctrl-attrib {
+	background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+	color: var(--color-ink-muted);
+}
+.maplibregl-ctrl-attrib a {
+	color: var(--color-ink-muted);
+}
+html[data-theme='dark'] .maplibregl-ctrl-icon {
+	filter: invert(1) hue-rotate(180deg);
+}
+
 /* A "panel" here is a region separated by a hairline rule, not a floating card.
    There is deliberately no .glass-card, no blur, no glow, and no shadow — see
    docs/decisions.md ADR-003. */

@@ -10,6 +10,7 @@ function incident(neighborhood: string, fatalities = 0): Incident {
     time: "12:00",
     region: "Rio de Janeiro",
     neighborhood,
+    address: `Rua Exemplo, ${neighborhood}`,
     type: "Tiroteio",
     fatalities,
     injuries: 0,

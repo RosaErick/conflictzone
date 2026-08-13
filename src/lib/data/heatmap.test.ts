@@ -10,6 +10,7 @@ function incident(date: string, time: string): Incident {
     time,
     region: "Rio de Janeiro",
     neighborhood: "Maré",
+    address: "Rua Exemplo, Maré",
     type: "Tiroteio",
     fatalities: 0,
     injuries: 0,

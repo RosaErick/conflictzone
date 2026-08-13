@@ -1,25 +1,10 @@
 <script lang="ts">
 	import { DEFAULT_REGION } from '$lib/data/filters';
+	import type { ThemeState } from '$lib/state/theme.svelte';
 
-	// Theme is an attribute on <html>, already set before first paint by the
-	// inline script in app.html (AC-8). This only flips it and records the
-	// choice, which then wins over the OS preference in both directions (AC-9).
-	let theme = $state<'light' | 'dark'>('light');
-
-	$effect(() => {
-		theme = (document.documentElement.dataset.theme as 'light' | 'dark') ?? 'light';
-	});
-
-	function toggleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.dataset.theme = theme;
-		try {
-			localStorage.setItem('cz:theme', theme);
-		} catch {
-			// Private mode / storage disabled: the toggle still works for this
-			// session, it just won't be remembered. Not worth surfacing.
-		}
-	}
+	// O tema vem de fora: quem desenha em JS (mapa, plots, grade) precisa do
+	// mesmo valor, e um estado local aqui deixava todos eles no claro.
+	let { theme }: { theme: ThemeState } = $props();
 </script>
 
 <header class="border-rule border-b">
@@ -37,11 +22,11 @@
 			<a href="/sobre" class="text-ink-muted hover:text-ink no-underline">Sobre</a>
 			<button
 				type="button"
-				onclick={toggleTheme}
+				onclick={() => theme.toggle()}
 				class="text-ink-muted hover:text-ink cursor-pointer border-0 bg-transparent p-0 text-sm"
-				aria-label={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+				aria-label={theme.value === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
 			>
-				{theme === 'dark' ? 'Claro' : 'Escuro'}
+				{theme.value === 'dark' ? 'Claro' : 'Escuro'}
 			</button>
 		</nav>
 	</div>

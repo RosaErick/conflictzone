@@ -353,7 +353,6 @@ export function barsHeight(rows: number): number {
 export interface BarOptions {
 	mode?: Mode;
 	width: number;
-	rows: number;
 	/** Substantivo da medida, para o tooltip ("ocorrências"). */
 	noun?: string;
 }
@@ -369,13 +368,16 @@ export interface BarOptions {
  */
 export function barOptions(
 	data: BarRow[],
-	{ mode = 'light', width, rows, noun = 'ocorrências' }: BarOptions
+	{ mode = 'light', width, noun = 'ocorrências' }: BarOptions
 ): Plot.PlotOptions {
 	const theme = plotTheme(mode);
 
 	return {
 		width,
-		height: barsHeight(rows),
+		// Altura pelo número de linhas que vieram, não pelo teto: quem reserva a
+		// altura máxima (AC-11) é o container. Se o plot esticasse para o teto, uma
+		// figura com três bairros viraria três tarjas gordas.
+		height: barsHeight(data.length),
 		marginLeft: 130,
 		marginRight: 46,
 		marginTop: 4,

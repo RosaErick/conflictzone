@@ -139,7 +139,7 @@ describe('barras de série única', () => {
 		}).fill;
 
 	test('AC-3: a figura de barras não tem legenda', () => {
-		const options = barOptions(rows, { width: 600, rows: 9 }) as Record<string, unknown>;
+		const options = barOptions(rows, { width: 600 }) as Record<string, unknown>;
 		expect(options.color).toBeUndefined();
 		expect(options.legend).toBeUndefined();
 		// O rótulo de cada barra está no eixo y, e o valor vai direto na ponta.
@@ -148,18 +148,18 @@ describe('barras de série única', () => {
 	});
 
 	test('AC-4: remover o primeiro colocado não repinta as barras que sobraram', () => {
-		const before = fillOf(barOptions(rows, { width: 600, rows: 9 }));
-		const after = fillOf(barOptions(rows.slice(1), { width: 600, rows: 9 }));
+		const before = fillOf(barOptions(rows, { width: 600 }));
+		const after = fillOf(barOptions(rows.slice(1), { width: 600 }));
 
 		// Uma cor só para todas as barras, vinda de SINGLE: não existe escala por
 		// categoria nem por posição, então não há como o filtro repintar ninguém.
 		expect(before).toBe(SINGLE.light);
 		expect(after).toBe(before);
-		expect(fillOf(barOptions(rows, { width: 600, rows: 9, mode: 'dark' }))).toBe(SINGLE.dark);
+		expect(fillOf(barOptions(rows, { width: 600, mode: 'dark' }))).toBe(SINGLE.dark);
 	});
 
 	test('AC-9: a figura de barras tem camada de hover com valor e rótulo', () => {
-		const options = barOptions(rows, { width: 600, rows: 9, noun: 'ocorrências' });
+		const options = barOptions(rows, { width: 600, noun: 'ocorrências' });
 		const tip = (options.marks ?? []).find(
 			(mark) => (mark as object).constructor.name === 'Tip'
 		) as { channels?: { title?: { value?: (d: unknown) => string } } };

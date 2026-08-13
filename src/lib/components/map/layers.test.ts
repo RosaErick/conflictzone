@@ -25,6 +25,7 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
 	time: '12:00',
 	region: 'Rio de Janeiro',
 	neighborhood: 'Copacabana',
+	address: 'Rua Tonelero, Copacabana',
 	type: 'Disparo de arma de fogo',
 	fatalities: 0,
 	injuries: 0,

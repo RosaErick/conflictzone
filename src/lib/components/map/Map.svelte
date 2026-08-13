@@ -103,8 +103,14 @@
 		onIncidentSelect
 	}: Props = $props();
 
-	// Keyless (custo R$0) e claro por padrão — combina com o tema (ADR-005).
-	const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+	// Keyless, custo R$0 (ADR-005). O basemap acompanha o tema: `positron` no
+	// claro, `dark` no escuro. Um basemap claro dentro de uma página escura era
+	// um bloco branco gritante no meio da leitura — e ainda apagava a ponta baixa
+	// da rampa de densidade, que é justamente onde ela precisa ser sutil.
+	const MAP_STYLES = {
+		light: 'https://tiles.openfreemap.org/styles/positron',
+		dark: 'https://tiles.openfreemap.org/styles/dark'
+	} as const;
 	const NEIGHBORHOODS_URL = `${base}/bairros-rio.geojson`;
 	const VIEWPORT_DEBOUNCE_MS = 300;
 
@@ -172,6 +178,7 @@
 			target: host,
 			props: {
 				incident,
+				theme,
 				onDetails: onIncidentSelect
 					? (selected: Incident) => {
 							onIncidentSelect?.(selected);
@@ -249,7 +256,7 @@
 
 				const instance = new module.Map({
 					container,
-					style: MAP_STYLE,
+					style: MAP_STYLES[theme],
 					center: viewport.center,
 					zoom: viewport.zoom,
 					attributionControl: { compact: true }
@@ -455,10 +462,48 @@
 
 	// Tema: o WebGL não lê CSS var, então a troca é explícita — e vem das mesmas
 	// constantes que a legenda usa (AC-5).
+	//
+	// O basemap troca junto, e `setStyle` **descarta todas as fontes e camadas**
+	// que adicionamos — daí a reconstrução no `styledata`. O último tema aplicado
+	// fica guardado porque sem essa guarda o efeito reentraria a cada repintura e
+	// trocaria o estilo em laço.
+	let appliedTheme: Mode | null = null;
+
 	$effect(() => {
 		if (!ready || !map) return;
-		for (const [layer, property, value] of themePaint(theme)) {
-			if (map.getLayer(layer)) map.setPaintProperty(layer, property as never, value as never);
+		const instance = map;
+		const next = theme;
+
+		if (appliedTheme !== null && appliedTheme !== next) {
+			appliedTheme = next;
+			closePopup();
+			instance.setStyle(MAP_STYLES[next]);
+			instance.once('styledata', () => {
+				addSourcesAndLayers(instance);
+				// As fontes voltam vazias; reempurrar aqui evita o mapa piscar sem
+				// dado enquanto os efeitos acima não reagem.
+				setData(SOURCE_POINTS, toPointsGeoJSON(incidents));
+				setData(SOURCE_DENSITY, toDensityGeoJSON(density.data?.features));
+				if (choropleth) setData(SOURCE_HOODS, choropleth.data);
+				const shown = new Set(LAYERS_BY_MODE[displayMode]);
+				for (const layer of Object.values(LAYERS_BY_MODE).flat()) {
+					if (instance.getLayer(layer)) {
+						instance.setLayoutProperty(
+							layer,
+							'visibility',
+							shown.has(layer) ? 'visible' : 'none'
+						);
+					}
+				}
+			});
+			return;
+		}
+
+		appliedTheme = next;
+		for (const [layer, property, value] of themePaint(next)) {
+			if (instance.getLayer(layer)) {
+				instance.setPaintProperty(layer, property as never, value as never);
+			}
 		}
 	});
 

@@ -32,6 +32,7 @@ function incident(over: Partial<Incident> = {}): Incident {
 		time: '13:20',
 		region: 'Rio de Janeiro',
 		neighborhood: 'Bangu',
+		address: 'Rua Exemplo, Bangu',
 		type: 'Disparo de arma de fogo',
 		fatalities: 0,
 		injuries: 0,

@@ -28,6 +28,7 @@ export function transformOccurrence(occurrence: ApiOccurrence): Incident {
     time: dateObj.toTimeString().slice(0, 5), // HH:mm
     region: occurrence.city,
     neighborhood: occurrence.neighborhood,
+    address: occurrence.address ?? '',
     type: occurrence.type,
     fatalities: occurrence.fatalities,
     injuries: occurrence.injuries,
