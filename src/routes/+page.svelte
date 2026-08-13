@@ -3,6 +3,8 @@
 	import Lede from '$lib/components/Lede.svelte';
 	import DateRange from '$lib/components/DateRange.svelte';
 	import Filters from '$lib/components/Filters.svelte';
+	import Map from '$lib/components/map/Map.svelte';
+	import { page } from '$app/state';
 	import { createFilterState } from '$lib/state/filters.svelte';
 	import { createFilterOptionsQuery } from '$lib/query/filters';
 	import {
@@ -61,7 +63,10 @@
 	</section>
 
 	<section aria-label="Mapa de ocorrências" class="mt-8">
-		<!-- slot: <Map /> — spec 02-map -->
+		<!-- The map owns its own three queries and its own error state, so a WebGL
+		     or chunk failure stays inside this section (spec 02-map AC-14).
+		     `urlMode` beats localStorage (AC-9). -->
+		<Map params={params} urlMode={page.url.searchParams.get('mapa')} />
 	</section>
 
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->

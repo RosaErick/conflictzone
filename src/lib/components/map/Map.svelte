@@ -1,0 +1,542 @@
+<!--
+  O mapa. Dono da instância do MapLibre.
+
+  ## A ponte imperativo → reativo
+
+  MapLibre é imperativo; Svelte é reativo. A instância é criada **uma vez** e
+  daí em diante cada preocupação tem seu próprio `$effect` pequeno e nomeado —
+  dados de ponto, células de densidade, coroplético, visibilidade do modo, foco,
+  tema. Nenhum efeito recria fonte ou camada; eles só empurram dado ou trocam
+  uma propriedade. É o oposto do `$effect` gigante que rerroda tudo.
+
+  Handlers de evento leem props direto (em runes, prop lida é sempre a atual),
+  então não existe aqui o cinturão de `useRef` que o `IncidentMap.tsx` precisava
+  para não fechar sobre dado velho.
+
+  ## Carga tardia (AC-8)
+
+  `maplibre-gl`, seu CSS e o GeoJSON de bairros entram por `import()`/`fetch`
+  dentro do `onMount`. Importar este componente não arrasta o WebGL para o chunk
+  de entrada.
+
+  ## Densidade
+
+  A query da densidade vive aqui porque o `cell` depende do zoom, e o zoom só o
+  mapa conhece (AC-3). Ela é pedida **sem bbox** — cidade inteira, que é o caso
+  normal e era exatamente o que o gate do React tratava como inválido.
+-->
+<script lang="ts">
+	import { mount, onMount, unmount } from 'svelte';
+	import { base } from '$app/paths';
+	// Type-only: erased at build time, so it does NOT pull MapLibre into any
+	// chunk. The runtime import is the dynamic one inside onMount (AC-8).
+	import type { GeoJSONSource, Map as MapLibreMap, Popup as MapLibrePopup } from 'maplibre-gl';
+	// Static on purpose — see the note at the dynamic import below.
+	import 'maplibre-gl/dist/maplibre-gl.css';
+
+	import type { NeighborhoodDataItem, OccurrenceQueryParams } from '$lib/data/api-types';
+	import type { Incident } from '$lib/data/ui-types';
+	import { transformOccurrences } from '$lib/data/transformers';
+	import { neighborhoodCentroids } from '$lib/map/neighborhoods';
+	import type { Mode } from '$lib/viz/colors';
+	import { applyChoroplethCounts, type GeoJsonLike } from '$lib/map/choropleth';
+	import { cellForZoom, createDensityQuery } from '$lib/query/density';
+	import { createByNeighborhoodQuery, createMapPointsQuery } from '$lib/query/occurrences';
+
+	import Legend from './Legend.svelte';
+	import PopupCard from './Popup.svelte';
+	import {
+		LAYERS_BY_MODE,
+		LAYER_CLUSTERS,
+		LAYER_POINTS,
+		SOURCE_DENSITY,
+		SOURCE_HOODS,
+		SOURCE_POINTS,
+		mapLayers,
+		themePaint,
+		toDensityGeoJSON,
+		toPointsGeoJSON
+	} from './layers';
+	import {
+		DEFAULT_VIEWPORT,
+		cameraFor,
+		persistMapState,
+		prefersReducedMotion,
+		readStoredMode,
+		readStoredViewport,
+		resolveMode,
+		resolveViewport,
+		shouldFly,
+		type DisplayMode,
+		type FocusRequest,
+		type Viewport
+	} from './mapState';
+
+	interface Props {
+		/** Filtros do recorte atual. Vão inteiros para as três requisições (AC-15). */
+		params?: OccurrenceQueryParams;
+		/** Modo vindo da URL — vence o localStorage (AC-9). */
+		urlMode?: string | null;
+		/** Viewport vinda da URL, quando existir. */
+		urlViewport?: Viewport | null;
+		/** Pedido de foco de fora do mapa. Objeto novo = voa de novo (AC-12). */
+		focus?: FocusRequest | null;
+		theme?: Mode;
+		onModeChange?: (mode: DisplayMode) => void;
+		onIncidentSelect?: (incident: Incident) => void;
+	}
+
+	// Default estável: um literal aqui viraria um objeto novo a cada leitura da
+	// prop, e com ele um `setOptions` desnecessário por render.
+	const NO_PARAMS: OccurrenceQueryParams = {};
+
+	let {
+		params = NO_PARAMS,
+		urlMode = null,
+		urlViewport = null,
+		focus = null,
+		theme = 'light',
+		onModeChange,
+		onIncidentSelect
+	}: Props = $props();
+
+	// Keyless (custo R$0) e claro por padrão — combina com o tema (ADR-005).
+	const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+	const NEIGHBORHOODS_URL = `${base}/bairros-rio.geojson`;
+	const VIEWPORT_DEBOUNCE_MS = 300;
+
+	let container: HTMLDivElement | undefined = $state();
+	let map: MapLibreMap | null = null;
+	let maplibre: typeof import('maplibre-gl') | null = null;
+
+	let ready = $state(false);
+	let error = $state<string | null>(null);
+	let hoodsError = $state<string | null>(null);
+
+	let displayMode = $state<DisplayMode>('pontos');
+	let zoom = $state(DEFAULT_VIEWPORT.zoom);
+	let hoodsGeo = $state<GeoJsonLike | null>(null);
+	let hoodQuery = $state('');
+
+	// --- Dados ------------------------------------------------------------
+
+	const points = createMapPointsQuery(() => params);
+	// Sem bbox, de propósito: a densidade é da cidade inteira (AC-1, AC-2).
+	const density = createDensityQuery(
+		() => ({ ...params, cell: cellForZoom(zoom) }),
+		() => displayMode === 'heatmap'
+	);
+	const hoods = createByNeighborhoodQuery(
+		() => params,
+		() => displayMode === 'coropletico'
+	);
+
+	const incidents = $derived(transformOccurrences(points.data?.data ?? []));
+	const centroids = $derived(neighborhoodCentroids(incidents));
+	const hoodRows = $derived<NeighborhoodDataItem[]>(hoods.data?.data ?? []);
+
+	/** GeoJSON já com `cz_step`/`cz_count`, e o relatório da junção junto. */
+	const choropleth = $derived(
+		hoodsGeo ? applyChoroplethCounts(hoodsGeo, hoodRows) : null
+	);
+
+	// --- Popup ------------------------------------------------------------
+
+	let activePopup: MapLibrePopup | null = null;
+	let activeCard: Record<string, unknown> | null = null;
+
+	/** Desmonta o componente do popup antes de tirar o popup — nada de árvore órfã. */
+	function closePopup() {
+		const card = activeCard;
+		const popup = activePopup;
+		activeCard = null;
+		activePopup = null;
+		if (card) unmount(card);
+		popup?.remove();
+	}
+
+	function openPopup(incident: Incident, coordinates: [number, number]) {
+		if (!map || !maplibre) return;
+		closePopup();
+
+		const host = document.createElement('div');
+		const popup = new maplibre.Popup({ closeButton: true, closeOnClick: true, maxWidth: '320px' })
+			.setLngLat(coordinates)
+			.setDOMContent(host)
+			.addTo(map);
+
+		const card = mount(PopupCard, {
+			target: host,
+			props: {
+				incident,
+				onDetails: onIncidentSelect
+					? (selected: Incident) => {
+							onIncidentSelect?.(selected);
+							// Fecha fora do próprio handler de clique.
+							queueMicrotask(() => popup.remove());
+						}
+					: undefined
+			}
+		});
+
+		popup.on('close', () => {
+			if (activeCard === card) {
+				unmount(card);
+				activeCard = null;
+				activePopup = null;
+			}
+		});
+
+		activeCard = card;
+		activePopup = popup;
+	}
+
+	// --- Câmera -----------------------------------------------------------
+
+	function flyToPoint(target: FocusRequest) {
+		if (!map) return;
+		const move = cameraFor(target, map.getZoom(), prefersReducedMotion());
+		// `prefers-reduced-motion` é checado ANTES de animar (AC-13): sem
+		// animação, a câmera salta.
+		if (move.animate) {
+			map.flyTo({ center: move.center, zoom: move.zoom });
+		} else {
+			map.jumpTo({ center: move.center, zoom: move.zoom });
+		}
+	}
+
+	function goToNeighborhood(name: string) {
+		const target = centroids.find(
+			(candidate) => candidate.neighborhood.toLowerCase() === name.trim().toLowerCase()
+		);
+		if (!target) return;
+		flyToPoint({ lng: target.center[0], lat: target.center[1] });
+	}
+
+	function setMode(next: DisplayMode) {
+		displayMode = next;
+		onModeChange?.(next);
+	}
+
+	// --- Ciclo de vida ----------------------------------------------------
+
+	onMount(() => {
+		let disposed = false;
+		let debounce: ReturnType<typeof setTimeout> | undefined;
+
+		displayMode = resolveMode(urlMode, readStoredMode());
+		const viewport = resolveViewport(urlViewport, readStoredViewport());
+		zoom = viewport.zoom;
+
+		(async () => {
+			try {
+				// AC-8: o WebGL entra só aqui — este `import()` é o que mantém os
+				// ~956 kB do MapLibre fora do chunk de entrada (verificado no build).
+				//
+				// O CSS, ao contrário, é importado estaticamente no topo deste
+				// arquivo. Dinâmico, ele era processado pelas duas passadas do build
+				// (cliente e SSR) e emitia DUAS cópias de 83 kB no diretório de
+				// assets, diferindo só em prefixo `-webkit-`; uma ficava órfã, sem
+				// nada referenciando — peso morto no deploy. Estático, o CSS segue
+				// este componente para o chunk da rota (onde já ia parar) e sai uma
+				// cópia só.
+				const module = await import('maplibre-gl');
+				if (disposed || !container) return;
+				maplibre = module;
+
+				const instance = new module.Map({
+					container,
+					style: MAP_STYLE,
+					center: viewport.center,
+					zoom: viewport.zoom,
+					attributionControl: { compact: true }
+				});
+				map = instance;
+
+				instance.addControl(new module.NavigationControl(), 'top-right');
+				instance.addControl(new module.FullscreenControl(), 'top-right');
+
+				instance.on('load', () => {
+					addSourcesAndLayers(instance);
+					ready = true;
+					error = null;
+				});
+
+				// AC-14: o mapa falha sozinho. O erro fica contido neste componente;
+				// o resto da página não sabe nem se importa.
+				instance.on('error', (event) => {
+					console.error('MapLibre:', event.error ?? event);
+					error = 'Não foi possível carregar o mapa.';
+				});
+
+				const persist = () => {
+					if (debounce) clearTimeout(debounce);
+					debounce = setTimeout(() => {
+						if (!map) return;
+						const center = map.getCenter();
+						zoom = map.getZoom();
+						persistMapState(displayMode, { center: [center.lng, center.lat], zoom });
+					}, VIEWPORT_DEBOUNCE_MS);
+				};
+				instance.on('moveend', persist);
+				instance.on('zoomend', persist);
+			} catch (cause) {
+				console.error('Falha ao carregar o mapa:', cause);
+				error = 'Não foi possível carregar o mapa.';
+			}
+		})();
+
+		return () => {
+			disposed = true;
+			if (debounce) clearTimeout(debounce);
+			closePopup();
+			map?.remove();
+			map = null;
+			ready = false;
+		};
+	});
+
+	function addSourcesAndLayers(instance: MapLibreMap) {
+		instance.addSource(SOURCE_POINTS, {
+			type: 'geojson',
+			data: toPointsGeoJSON(incidents),
+			cluster: true,
+			clusterMaxZoom: 14,
+			clusterRadius: 50
+		});
+
+		instance.addSource(SOURCE_DENSITY, {
+			type: 'geojson',
+			data: toDensityGeoJSON(density.data?.features)
+		});
+
+		instance.addSource(SOURCE_HOODS, {
+			type: 'geojson',
+			data: choropleth?.data ?? { type: 'FeatureCollection', features: [] }
+		});
+
+		for (const layer of mapLayers(theme)) {
+			instance.addLayer(layer as never);
+		}
+
+		instance.on('click', LAYER_CLUSTERS, async (event) => {
+			const feature = instance.queryRenderedFeatures(event.point, {
+				layers: [LAYER_CLUSTERS]
+			})[0];
+			const clusterId = feature?.properties?.cluster_id;
+			if (clusterId == null || feature.geometry.type !== 'Point') return;
+			const source = instance.getSource<GeoJSONSource>(SOURCE_POINTS);
+			try {
+				const target = await source?.getClusterExpansionZoom(clusterId as number);
+				if (target != null) {
+					instance.easeTo({
+						center: feature.geometry.coordinates as [number, number],
+						zoom: target,
+						animate: !prefersReducedMotion()
+					});
+				}
+			} catch {
+				/* expansão indisponível — o clique simplesmente não faz nada */
+			}
+		});
+
+		instance.on('click', LAYER_POINTS, (event) => {
+			const feature = event.features?.[0];
+			if (!feature || feature.geometry.type !== 'Point') return;
+			const incident = incidents.find((candidate) => candidate.id === feature.properties?.id);
+			if (!incident) return;
+			openPopup(incident, feature.geometry.coordinates as [number, number]);
+		});
+
+		for (const layer of [LAYER_CLUSTERS, LAYER_POINTS]) {
+			instance.on('mouseenter', layer, () => {
+				instance.getCanvas().style.cursor = 'pointer';
+			});
+			instance.on('mouseleave', layer, () => {
+				instance.getCanvas().style.cursor = '';
+			});
+		}
+	}
+
+	function setData(sourceId: string, data: unknown) {
+		map?.getSource<GeoJSONSource>(sourceId)?.setData(data as never);
+	}
+
+	// --- Efeitos: um por preocupação --------------------------------------
+
+	// Pontos.
+	$effect(() => {
+		if (!ready) return;
+		setData(SOURCE_POINTS, toPointsGeoJSON(incidents));
+	});
+
+	// Células de densidade — AC-1: a camada é alimentada pela grade da API.
+	$effect(() => {
+		if (!ready) return;
+		setData(SOURCE_DENSITY, toDensityGeoJSON(density.data?.features));
+	});
+
+	// Coroplético.
+	$effect(() => {
+		if (!ready || !choropleth) return;
+		setData(SOURCE_HOODS, choropleth.data);
+	});
+
+	// Junção por nome é frágil: quando falha, falha em silêncio e o mapa fica
+	// quase vazio. Registrar o número de não-casados é o que torna isso visível.
+	$effect(() => {
+		const join = choropleth?.join;
+		if (!join || hoodRows.length === 0) return;
+		if (join.unmatchedPolygons.length > 0 || join.unmatchedRows.length > 0) {
+			console.info(
+				`[coroplético] ${join.unmatchedPolygons.length} polígonos sem dado, ` +
+					`${join.unmatchedRows.length} bairros do breakdown sem polígono`,
+				{ polygons: join.unmatchedPolygons, rows: join.unmatchedRows }
+			);
+		}
+	});
+
+	// Visibilidade por modo + persistência.
+	$effect(() => {
+		if (!ready || !map) return;
+		const shown = new Set(LAYERS_BY_MODE[displayMode]);
+		for (const layer of Object.values(LAYERS_BY_MODE).flat()) {
+			if (map.getLayer(layer)) {
+				map.setLayoutProperty(layer, 'visibility', shown.has(layer) ? 'visible' : 'none');
+			}
+		}
+		if (displayMode !== 'pontos') closePopup();
+		const center = map.getCenter();
+		persistMapState(displayMode, { center: [center.lng, center.lat], zoom: map.getZoom() });
+	});
+
+	// Polígonos: baixados na primeira vez que o coroplético é pedido (AC-8).
+	$effect(() => {
+		if (displayMode !== 'coropletico' || hoodsGeo || hoodsError) return;
+		let cancelled = false;
+		(async () => {
+			try {
+				const response = await fetch(NEIGHBORHOODS_URL);
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				const geo = (await response.json()) as GeoJsonLike;
+				if (!cancelled) hoodsGeo = geo;
+			} catch (cause) {
+				console.error('Polígonos de bairro:', cause);
+				if (!cancelled) {
+					hoodsError = 'Os polígonos de bairro não estão disponíveis nesta instalação.';
+				}
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	// Foco externo. Compara **identidade** do pedido, nunca as coordenadas:
+	// pedir de novo o mesmo ponto tem que voar de novo (AC-12).
+	let handledFocus: FocusRequest | null = null;
+	$effect(() => {
+		const request = focus;
+		if (!ready || !shouldFly(handledFocus, request)) return;
+		handledFocus = request ?? null;
+		if (request) flyToPoint(request);
+	});
+
+	// Tema: o WebGL não lê CSS var, então a troca é explícita — e vem das mesmas
+	// constantes que a legenda usa (AC-5).
+	$effect(() => {
+		if (!ready || !map) return;
+		for (const [layer, property, value] of themePaint(theme)) {
+			if (map.getLayer(layer)) map.setPaintProperty(layer, property as never, value as never);
+		}
+	});
+
+	const modeLabels: { value: DisplayMode; label: string; hint: string }[] = [
+		{ value: 'pontos', label: 'Pontos', hint: 'Ocorrências e agrupamentos' },
+		{ value: 'heatmap', label: 'Densidade', hint: 'Concentração no território' },
+		{ value: 'coropletico', label: 'Bairros', hint: 'Ocorrências por bairro' }
+	];
+
+	const caption = $derived(
+		displayMode === 'heatmap'
+			? 'Concentração de ocorrências no período. Aproxime para detalhar a célula.'
+			: displayMode === 'coropletico'
+				? 'Ocorrências por bairro no período. Bairro tracejado é bairro sem dado.'
+				: 'Clique num ponto para ver a ocorrência.'
+	);
+</script>
+
+<section aria-label="Mapa de ocorrências">
+	<div class="flex flex-wrap items-end justify-between gap-3">
+		<p class="max-w-prose text-sm text-ink-muted dark:text-ink-muted-dark">{caption}</p>
+
+		<div class="flex flex-wrap items-center gap-3">
+			<label class="flex items-center gap-1.5 text-xs">
+				<span class="text-ink-muted dark:text-ink-muted-dark">Ir para bairro</span>
+				<input
+					list="cz-neighborhoods"
+					bind:value={hoodQuery}
+					onchange={() => goToNeighborhood(hoodQuery)}
+					placeholder="Buscar…"
+					disabled={centroids.length === 0}
+					class="w-40 border border-rule bg-surface px-2 py-1 text-ink disabled:opacity-50 dark:border-rule-dark dark:bg-surface-dark dark:text-ink-dark"
+				/>
+			</label>
+			<datalist id="cz-neighborhoods">
+				{#each centroids as centroid (centroid.neighborhood)}
+					<option value={centroid.neighborhood}>{centroid.count}</option>
+				{/each}
+			</datalist>
+
+			<fieldset class="flex items-center gap-0 border border-rule dark:border-rule-dark">
+				<legend class="sr-only">Modo de exibição do mapa</legend>
+				{#each modeLabels as option (option.value)}
+					<label
+						title={option.hint}
+						class="cursor-pointer px-2.5 py-1 text-xs has-checked:bg-surface-sunk has-checked:text-ink dark:has-checked:bg-surface-sunk-dark dark:has-checked:text-ink-dark"
+					>
+						<input
+							type="radio"
+							name="cz-map-mode"
+							class="sr-only"
+							value={option.value}
+							checked={displayMode === option.value}
+							onchange={() => setMode(option.value)}
+						/>
+						{option.label}
+					</label>
+				{/each}
+			</fieldset>
+		</div>
+	</div>
+
+	<div class="relative mt-3 h-[28rem] border border-rule dark:border-rule-dark">
+		<div bind:this={container} class="absolute inset-0"></div>
+
+		{#if !ready && !error}
+			<p
+				class="absolute inset-0 flex items-center justify-center bg-surface-sunk text-sm text-ink-muted dark:bg-surface-sunk-dark dark:text-ink-muted-dark"
+			>
+				Carregando o mapa…
+			</p>
+		{/if}
+
+		{#if error}
+			<!-- AC-14: o mapa mostra o próprio erro; a página segue utilizável. -->
+			<p
+				role="status"
+				class="absolute inset-0 flex items-center justify-center bg-surface-sunk p-4 text-center text-sm text-ink-muted dark:bg-surface-sunk-dark dark:text-ink-muted-dark"
+			>
+				{error} O resto da página continua funcionando.
+			</p>
+		{/if}
+	</div>
+
+	{#if displayMode === 'coropletico' && hoodsError}
+		<p role="status" class="mt-2 text-xs text-ink-muted dark:text-ink-muted-dark">
+			{hoodsError}
+		</p>
+	{/if}
+
+	<Legend mode={displayMode} {theme} />
+</section>

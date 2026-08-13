@@ -1,23 +1,46 @@
 /**
- * Pure map helpers (no React, no fetch).
+ * Pure map helpers — no framework, no fetch, no MapLibre import.
+ *
+ * Keeping the mode type and the cell bounds here (rather than inside the map
+ * component) is what lets callers reference them without statically pulling
+ * MapLibre into the entry chunk.
  */
 
 // Backend clamps `cell` to this range (degrees); keep our choices inside it.
 export const CELL_MIN = 0.001;
 export const CELL_MAX = 0.05;
 
-// Map display mode. Lives here (pure module) rather than in IncidentMap.tsx so
-// that callers needing only the type/constants (Index, mapPrefs) don't have to
-// statically import the heavy MapLibre component — which would drag MapLibre
-// into the initial chunk and defeat the T5.1 code splitting.
-export type MapMode = "pontos" | "heatmap";
+/**
+ * Map display mode.
+ *
+ * `coropletico` is a first-class third mode (docs/decisions.md ADR-009), not a
+ * variant of the other two. It has to live in this union rather than only in
+ * the component's local type, because `mapPrefs` validates the persisted mode
+ * against it: a value the validator doesn't recognise makes `readMapPrefs()`
+ * return `null`, which silently discards the stored **viewport** too.
+ */
+export type MapMode = 'pontos' | 'heatmap' | 'coropletico';
 
-// Célula fixa do grid de densidade (graus, ~1 km no RJ). O heatmap mostra a
-// densidade da cidade inteira (não por viewport), então um valor único basta.
+export const MAP_MODES = ['pontos', 'heatmap', 'coropletico'] as const;
+
+export function isValidMode(value: unknown): value is MapMode {
+	return typeof value === 'string' && (MAP_MODES as readonly string[]).includes(value);
+}
+
+/**
+ * Fallback density cell (degrees, ~1 km in Rio).
+ *
+ * Superseded for live requests by `cellForZoom` in `lib/query/density.ts` — the
+ * cell is a request parameter and follows the zoom. This stays as the default
+ * for callers with no zoom to offer.
+ *
+ * ⚠️ If you're reading the React app's roadmap: it marks an adaptive
+ * `cellForZoom` as delivered, but no such function ever existed in that
+ * codebase — it always sent this fixed value. See docs/roadmap.md.
+ */
 export const DENSITY_CELL = 0.01;
 
-// ⛔ T2.4 BACKEND — choropleth by neighborhood needs RJ polygons (GeoJSON) the
-// backend does not serve yet. The fill-layer infra stays OFF behind this flag;
-// flipping it on without the polygons does nothing. See docs/roadmap.md for the
-// backend dependency (expose neighborhoods as GeoJSON or host a static file).
-export const CHOROPLETH_ENABLED = false;
+// The old CHOROPLETH_ENABLED flag is gone. It guarded a feature the React
+// roadmap called backend-blocked; it never was (ADR-009) — the boundaries are
+// public open data and the real blocker is licence verification, which is a
+// decision, not a flag.

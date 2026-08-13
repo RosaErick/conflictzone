@@ -11,7 +11,7 @@
  * Pure-ish: reads/writes localStorage but never touches React or the map. All
  * access is guarded so SSR / privacy-mode (no localStorage) degrades to default.
  */
-import type { MapMode } from '$lib/map/map';
+import { isValidMode, type MapMode } from '$lib/map/map';
 
 const STORAGE_KEY = 'cz.map.prefs.v1';
 
@@ -19,10 +19,6 @@ export interface MapPrefs {
   mode: MapMode;
   center: [number, number];
   zoom: number;
-}
-
-function isValidMode(value: unknown): value is MapMode {
-  return value === 'pontos' || value === 'heatmap';
 }
 
 function isLngLat(value: unknown): value is [number, number] {
