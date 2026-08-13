@@ -1,0 +1,114 @@
+/**
+ * Single source of truth for map/chart color. Pure module — no framework
+ * imports, safe to unit-test and safe to hand to MapLibre.
+ *
+ * Two constraints shape this file:
+ *
+ * 1. **MapLibre's WebGL paint expressions cannot read CSS custom properties.**
+ *    So the values live here as absolute hex, and the map picks the light or
+ *    dark set explicitly when the theme changes. Everything that *is* plain DOM
+ *    (legends, chart chrome) reads the same constants, so a swatch can never
+ *    drift from the layer it describes.
+ *
+ * 2. **Color follows the job, not taste** (see docs/design-system.md):
+ *    - magnitude → SEQUENTIAL, one hue, light→dark, monotonic in OKLab L
+ *    - identity  → CATEGORICAL, fixed slot order, never cycled
+ *    - state     → STATUS, reserved, never reused as a series color
+ *
+ * The categorical slots are the validated defaults from the `dataviz` skill's
+ * reference palette; the sequential ramp and surfaces were validated for this
+ * project. Re-run the checks in docs/design-system.md before changing a value.
+ */
+
+export type Mode = 'light' | 'dark';
+
+// --- Surfaces -------------------------------------------------------------
+// The ground a mark is measured against. The palette checks were run against
+// these exact values, so they are not decorative — changing one invalidates the
+// contrast results.
+export const SURFACE = {
+	light: '#fcfcfb',
+	dark: '#1a1a19'
+} as const;
+
+// --- Sequential: magnitude ------------------------------------------------
+// ONE hue, light→dark, five discrete steps. Discrete (not continuous) on
+// purpose: the map legend, the temporal heatmap legend and the cells all read
+// off the same five buckets, so the legend is exact rather than approximate.
+//
+// Verified monotonic in OKLab lightness — light L 0.953→0.494, dark 0.272→0.779.
+export const DENSITY_RAMP = {
+	light: ['#fdece0', '#f8c4a0', '#ef9264', '#dc5f34', '#a83417'],
+	dark: ['#3a1f13', '#6b3520', '#a34f2b', '#d4703f', '#f0a273']
+} as const;
+
+/** Cell/bin color for an empty bucket — the surface itself, not a ramp step. */
+export const HEATMAP_EMPTY = SURFACE.light;
+export const HEATMAP_EMPTY_DARK = SURFACE.dark;
+
+/**
+ * Bucket a count into a sequential ramp step.
+ *
+ * Returns the surface color for an empty cell (`count <= 0`) or an undefined
+ * scale (`max <= 0`), otherwise the ramp step for this cell's share of the
+ * busiest one. Counts at or above `max` clamp to the darkest step.
+ *
+ * Pure and cheap — called once per cell of a 7×24 grid.
+ */
+export function heatmapCellColor(count: number, max: number, mode: Mode = 'light'): string {
+	if (count <= 0 || max <= 0) return mode === 'dark' ? HEATMAP_EMPTY_DARK : HEATMAP_EMPTY;
+	const ramp = DENSITY_RAMP[mode];
+	const share = Math.min(1, count / max);
+	// share 0→1 maps onto steps 0→last; ceil so any non-zero count gets a
+	// visible step rather than the near-invisible lightest one.
+	const step = Math.max(0, Math.ceil(share * ramp.length) - 1);
+	return ramp[step];
+}
+
+/** Legend rows for the sequential ramp — same values the cells use. */
+export function densityLegend(mode: Mode = 'light') {
+	const labels = ['Muito baixa', 'Baixa', 'Média', 'Alta', 'Muito alta'];
+	return DENSITY_RAMP[mode].map((color, i) => ({ color, label: labels[i] }));
+}
+
+// --- Categorical: identity ------------------------------------------------
+// Fixed slot order, assigned by entity and NEVER by rank — a filter that drops
+// a series must not repaint the survivors. Three slots is the whole budget: the
+// only genuinely multi-series chart is the trend line. Everything else in this
+// app (types, neighborhoods) is single-series and takes `SINGLE` below.
+//
+// Validated (dataviz/scripts/validate_palette.js):
+//   light #2a78d6,#eb6834,#1baf7a → all checks pass, worst adjacent CVD ΔE 9.2
+//   dark  #3987e5,#d95926,#199e70 → all checks pass, worst adjacent CVD ΔE 9.4
+//
+// ⚠️ Light slot 3 (#1baf7a) carries a contrast WARN at 2.74:1 vs the light
+// surface. That is NOT dismissable: any chart using slot 3 must ship a legend
+// plus direct labels (which the trend chart does). Darkening it is not an
+// option — #0f8a5f drops CVD separation to ΔE 5.2, a hard fail.
+export const SERIES = {
+	light: ['#2a78d6', '#eb6834', '#1baf7a'],
+	dark: ['#3987e5', '#d95926', '#199e70']
+} as const;
+
+/** The one color for a single-series chart (type ranking, neighborhood bars). */
+export const SINGLE = {
+	light: '#2a78d6',
+	dark: '#3987e5'
+} as const;
+
+// --- Status: state --------------------------------------------------------
+// Reserved. Never used as a series color. Always paired with an icon + text —
+// never color alone (see dataState.ts, which classifies which one applies).
+export const STATUS = {
+	light: { ok: '#0f8a5f', stale: '#b8860b', error: '#c0392b' },
+	dark: { ok: '#199e70', stale: '#d4a017', error: '#e05a4a' }
+} as const;
+
+// --- Accent ---------------------------------------------------------------
+// ONE job: the current selection. Not a brand wash, not a chart series, not a
+// focus ring on every control. If it appears twice on screen, something is
+// wrong.
+export const ACCENT = {
+	light: '#c2410c',
+	dark: '#f97316'
+} as const;
