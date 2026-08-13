@@ -2,7 +2,9 @@
 	import Provenance from '$lib/components/Provenance.svelte';
 	import Lede from '$lib/components/Lede.svelte';
 	import DateRange from '$lib/components/DateRange.svelte';
+	import Filters from '$lib/components/Filters.svelte';
 	import { createFilterState } from '$lib/state/filters.svelte';
+	import { createFilterOptionsQuery } from '$lib/query/filters';
 	import {
 		createStatsQuery,
 		createPreviousStatsQuery,
@@ -20,6 +22,12 @@
 	const filters = createFilterState();
 
 	const params = $derived(filtersToApiParams(filters.value));
+
+	// Type options follow the selected period — see lib/query/filters.ts.
+	const filterOptions = createFilterOptionsQuery(() => ({
+		initialdate: params.initialdate,
+		finaldate: params.finaldate
+	}));
 
 	const stats = createStatsQuery(() => params);
 	const previousStats = createPreviousStatsQuery(() => params);
@@ -59,12 +67,17 @@
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
 
 	<section aria-label="Filtros" class="panel mt-10">
-		<div class="flex flex-wrap items-center gap-4">
+		<div class="flex flex-wrap items-center gap-3">
 			<DateRange
 				value={filters.value.dateRange}
 				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
 			/>
-			<!-- slot: tipo, polícia, vítimas, horário -->
+			<Filters
+				filters={filters.value}
+				onChange={(next) => filters.set(next)}
+				types={filterOptions.data?.types ?? []}
+				typesLoading={filterOptions.isLoading}
+			/>
 		</div>
 	</section>
 
