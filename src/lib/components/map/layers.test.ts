@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DENSITY_RAMP, SEVERITY } from '$lib/viz/colors';
+import { DENSITY_RAMP, SEVERITY, THERMAL } from '$lib/viz/colors';
 import {
 	CLUSTER_BREAKS,
 	LAYERS_BY_MODE,
@@ -114,11 +114,10 @@ describe('densidade', () => {
 		for (const row of densityLegendRows('light')) {
 			expect(color).toContain(row.color);
 		}
-		// Quatro degraus, nao cinco: o mais claro nao e pintado pelo gradiente
-		// (vira mancha suja sobre o basemap), entao tambem nao aparece na legenda.
-		expect(densityLegendRows('light').map((r) => r.color)).toEqual([
-			...DENSITY_RAMP.light.slice(1)
-		]);
+		// A rampa do heatmap e TERMICA (ciano -> ambar -> vermelho), nao a
+		// sequencial de matiz unica: campo continuo se le pela progressao de
+		// temperatura, nao por degraus de luminancia. Ver a nota em colors.ts.
+		expect(densityLegendRows('light').map((r) => r.color)).toEqual([...THERMAL.light]);
 	});
 
 	it('AC-1: as células da API viram a fonte do heatmap sem reinterpretação', () => {

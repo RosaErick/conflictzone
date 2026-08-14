@@ -24,6 +24,7 @@
 import {
 	DENSITY_RAMP,
 	SEVERITY,
+	THERMAL,
 	SURFACE,
 	severityLegend as severityLegendFromPalette,
 	type Mode
@@ -146,36 +147,27 @@ export function maxCellCount(cells: readonly DensityFeature[] | undefined): numb
 }
 
 export function heatmapIntensity(): unknown[] {
+	// Valores do React.
 	return ['interpolate', ['linear'], ['zoom'], 9, 1, 15, 3];
 }
 
-/**
- * Raio maior que o original: as células vêm de uma grade de ~0.01° (≈1 km), e
- * um raio pequeno desenha pontinhos separados em vez de um campo contínuo —
- * que é o que um heatmap deveria mostrar.
- */
+/** Raio do React: 12 → 20 → 30 conforme o zoom. */
 export function heatmapRadius(): unknown[] {
-	return ['interpolate', ['linear'], ['zoom'], 9, 22, 13, 34, 16, 48];
+	return ['interpolate', ['linear'], ['zoom'], 9, 12, 13, 20, 16, 30];
 }
 
 /**
- * Rampa do heatmap: transparente no zero e os degraus da sequencial acima.
- *
- * O degrau MAIS CLARO é pulado de propósito. Ele existe para célula de grade e
- * para o coroplético, onde há borda separando do fundo; espalhado como campo
- * contínuo sobre um basemap cinza ele não lê como cor — vira uma mancha suja,
- * porque o navegador mistura um quase-branco translúcido com o cinza do mapa.
- * A saída do zero passa a ser o segundo degrau, com alfa baixo: o campo nasce
- * fraco mas já com matiz.
+ * Fonte única dos degraus do heatmap: o gradiente e a legenda leem daqui, e é
+ * isso que mantém o AC-5 estrutural em vez de uma promessa.
  */
 export function heatmapSteps(mode: Mode = 'light'): readonly string[] {
-	// Fonte única dos degraus do heatmap: o gradiente e a legenda leem daqui, e
-	// é isso que mantém o AC-5 estrutural. Pular o degrau mais claro só no
-	// gradiente, deixando-o na legenda, seria a legenda anunciando uma cor que a
-	// camada nunca pinta.
-	return DENSITY_RAMP[mode].slice(1);
+	return THERMAL[mode];
 }
 
+/**
+ * Rampa térmica, com os pontos de parada do mapa React: transparente em 0, frio
+ * em 0.2, médio em 0.5, quente em 1.
+ */
 export function heatmapColor(mode: Mode = 'light'): unknown[] {
 	const ramp = heatmapSteps(mode);
 	return [
@@ -184,22 +176,18 @@ export function heatmapColor(mode: Mode = 'light'): unknown[] {
 		['heatmap-density'],
 		0,
 		'rgba(0,0,0,0)',
-		0.15,
-		withAlpha(ramp[0], 0.35),
-		...ramp.flatMap((color, i) => [0.15 + ((i + 1) / ramp.length) * 0.85, color])
+		0.2,
+		ramp[0],
+		0.5,
+		ramp[1],
+		1,
+		ramp[2]
 	];
 }
 
-/** `#rrggbb` → `rgba(r,g,b,a)`. O MapLibre não aceita hex com alfa em todas as versões. */
-function withAlpha(hex: string, alpha: number): string {
-	const n = parseInt(hex.slice(1), 16);
-	return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-
 export function densityLegendRows(mode: Mode = 'light'): LegendRow[] {
-	// Mesmos degraus do gradiente (`heatmapSteps`), na mesma ordem — quatro, não
-	// cinco. Ver a nota em `heatmapSteps`.
-	const labels = ['Baixa', 'Média', 'Alta', 'Muito alta'];
+	// Mesmos degraus do gradiente, na mesma ordem — o AC-5 é estrutural.
+	const labels = ['Baixa', 'Média', 'Alta'];
 	return heatmapSteps(mode).map((color, i) => ({ color, label: labels[i] }));
 }
 

@@ -71,6 +71,27 @@ export function densityLegend(mode: Mode = 'light') {
 	return DENSITY_RAMP[mode].map((color, i) => ({ color, label: labels[i] }));
 }
 
+// --- Thermal: the heatmap field -------------------------------------------
+// Ciano → âmbar → vermelho, os valores exatos do mapa React.
+//
+// ⚠️ Isto contraria a regra "magnitude = uma matiz só" da ADR-004, e é uma
+// exceção **pedida explicitamente** e mantida de propósito. A razão é que um
+// campo contínuo de heatmap não se lê como uma escala de barras: o olho segue a
+// progressão térmica (frio → quente) muito melhor do que degraus de luminância
+// de uma cor só, que sobre um basemap viram uma mancha indistinta. A rampa de
+// matiz única continua valendo para célula de grade, coroplético e para o
+// heatmap temporal — onde há borda separando cada célula do fundo.
+export const THERMAL = {
+	light: ['hsl(187, 71%, 45%)', 'hsl(45, 93%, 47%)', 'hsl(0, 84%, 60%)'],
+	dark: ['hsl(187, 71%, 50%)', 'hsl(45, 93%, 52%)', 'hsl(0, 84%, 63%)']
+} as const;
+
+/** Legenda do heatmap — os mesmos três degraus que a camada pinta. */
+export function thermalLegend(mode: Mode = 'light') {
+	const labels = ['Baixa', 'Média', 'Alta'];
+	return THERMAL[mode].map((color, i) => ({ color, label: labels[i] }));
+}
+
 // --- Severity: the state of a single incident -----------------------------
 // Three STATES (has deaths / has injuries / neither), not three magnitudes, so
 // they get three distinguishable hues — not three steps of one ramp. Painting

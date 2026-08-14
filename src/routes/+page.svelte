@@ -69,12 +69,15 @@
 		<Lede {lede} />
 	</section>
 
-	<section aria-label="Mapa de ocorrências" class="mt-8">
+	<!-- Sem aria-label aqui: o próprio `Map.svelte` já é uma região nomeada, e
+	     duas regiões aninhadas com o mesmo nome viram duas entradas idênticas na
+	     navegação por marcos do leitor de tela. -->
+	<div class="mt-8">
 		<!-- The map owns its own three queries and its own error state, so a WebGL
 		     or chunk failure stays inside this section (spec 02-map AC-14).
 		     `urlMode` beats localStorage (AC-9). -->
 		<Map params={params} urlMode={page.url.searchParams.get('mapa')} theme={theme.value} />
-	</section>
+	</div>
 
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
 
