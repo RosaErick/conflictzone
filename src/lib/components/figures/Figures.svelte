@@ -51,9 +51,17 @@
 		theme?: Mode;
 		selectedTypes?: string[];
 		onToggleType?: (type: string) => void;
+		/** Clique num bairro → o mapa voa até ele. */
+		onSelectNeighborhood?: (neighborhood: string) => void;
 	}
 
-	let { params, theme = 'light', selectedTypes = [], onToggleType }: Props = $props();
+	let {
+		params,
+		theme = 'light',
+		selectedTypes = [],
+		onToggleType,
+		onSelectNeighborhood
+	}: Props = $props();
 
 	// AC-5: a granularidade acompanha o tamanho do recorte.
 	const granularity = $derived(granularityForRange(params));
@@ -144,6 +152,7 @@
 			{theme}
 			sampled={hoodFallback}
 			sampleSize={incidents.length}
+			{onSelectNeighborhood}
 		/>
 		<Types
 			rows={typeRows}

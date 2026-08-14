@@ -81,6 +81,12 @@
 		urlViewport?: Viewport | null;
 		/** Pedido de foco de fora do mapa. Objeto novo = voa de novo (AC-12). */
 		focus?: FocusRequest | null;
+		/**
+		 * Pedido de foco por NOME de bairro, vindo de fora (o gráfico de bairros).
+		 * O mapa é quem sabe os centroides, então quem chama manda só o nome.
+		 * Mesma regra de identidade do `focus`: objeto novo = voa de novo.
+		 */
+		focusNeighborhood?: { name: string } | null;
 		theme?: Mode;
 		onModeChange?: (mode: DisplayMode) => void;
 		onIncidentSelect?: (incident: Incident) => void;
@@ -95,6 +101,7 @@
 		urlMode = null,
 		urlViewport = null,
 		focus = null,
+		focusNeighborhood = null,
 		theme = 'light',
 		onModeChange,
 		onIncidentSelect
@@ -219,6 +226,16 @@
 		if (!target) return;
 		flyToPoint({ lng: target.center[0], lat: target.center[1] });
 	}
+
+	// Foco por nome de bairro (clique no gráfico de bairros). Compara a
+	// identidade do pedido, não o nome: pedir o mesmo bairro duas vezes é um
+	// pedido novo e tem que voar de novo — mesma regra do AC-12.
+	let handledHood: { name: string } | null = null;
+	$effect(() => {
+		if (!ready || !focusNeighborhood || handledHood === focusNeighborhood) return;
+		handledHood = focusNeighborhood;
+		goToNeighborhood(focusNeighborhood.name);
+	});
 
 	function setMode(next: DisplayMode) {
 		displayMode = next;

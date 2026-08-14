@@ -179,11 +179,28 @@ Isso importa para o produto: heatmap mostra **borrão**; coroplético mostra
 | Onboarding tour (Dialog de 3 passos) | Página explicativa com lede não precisa de um diálogo explicando a si mesma |
 | Toggle "comparar períodos" | O lede afirma a comparação sempre; o toggle vira redundante |
 | Toggle denso/confortável | Já tinha sido removido no React por baixo valor |
-| Tabela na superfície principal | Vai para `/dados` — é camada 3 pura e era a maior fonte de "cara de dashboard" |
+| ~~Tabela na superfície principal~~ | **Revertido a pedido (2026-08-13).** Ver abaixo. |
 | Timeline do mapa | **Condicional:** só entra com auto-play. Stepping manual nunca ganhou o follow-up |
 
 **Critério comum.** Cada um existia porque *dava* para existir, não porque a
 página precisava. Carregar isso para o repo novo é como o repo novo vira o velho.
+
+### Revisão — a tabela volta para a superfície principal
+
+O argumento original (tabela = camada 3, e a maior fonte de "cara de dashboard")
+não sobreviveu ao uso: mandar o leitor para outra rota só para ver as linhas
+quebra o fluxo de "vi o achado → quero conferir a evidência", que é exatamente o
+percurso que a ADR-001 quer.
+
+A tabela volta para `/`, **abaixo das figuras**, com os controles de filtro
+repetidos logo acima dela. Não é duplicação de estado — são duas vistas do mesmo
+`filters`, então mexer numa reflete na outra na hora. O motivo é concreto:
+mudar o recorte para reler a tabela não pode exigir rolar a página inteira de
+volta.
+
+`/dados` continua existindo como endereço próprio (linkável, útil para mandar o
+recorte já ordenado a alguém) e usa **o mesmo componente**, não uma segunda
+implementação — `components/table/TableSection.svelte`.
 
 ---
 

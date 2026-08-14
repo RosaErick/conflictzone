@@ -5,9 +5,11 @@
 	import Filters from '$lib/components/Filters.svelte';
 	import Map from '$lib/components/map/Map.svelte';
 	import Figures from '$lib/components/figures/Figures.svelte';
+	import TableSection from '$lib/components/table/TableSection.svelte';
 	import { toggleType } from '$lib/components/figures/Types.svelte';
 	import { page } from '$app/state';
 	import { createFilterState } from '$lib/state/filters.svelte';
+	import { prefersReducedMotion } from '$lib/components/map/mapState';
 	import type { ThemeState } from '$lib/state/theme.svelte';
 	import { getContext } from 'svelte';
 	import { createFilterOptionsQuery } from '$lib/query/filters';
@@ -31,6 +33,11 @@
 	const theme = getContext<ThemeState>('cz:theme');
 
 	const params = $derived(filtersToApiParams(filters.value));
+
+	// Pedido de foco por bairro, do gráfico para o mapa. Objeto novo a cada
+	// clique: pedir o mesmo bairro de novo é um pedido novo e tem que voar de
+	// novo (spec 02-map AC-12).
+	let focusNeighborhood = $state<{ name: string } | null>(null);
 
 	// Type options follow the selected period — see lib/query/filters.ts.
 	const filterOptions = createFilterOptionsQuery(() => ({
@@ -75,11 +82,16 @@
 	<!-- Sem aria-label aqui: o próprio `Map.svelte` já é uma região nomeada, e
 	     duas regiões aninhadas com o mesmo nome viram duas entradas idênticas na
 	     navegação por marcos do leitor de tela. -->
-	<div class="mt-10">
+	<div id="mapa" class="mt-10 scroll-mt-6">
 		<!-- O mapa é dono das próprias queries e do próprio estado de erro, então
 		     uma falha de WebGL ou de chunk fica contida aqui (spec 02-map AC-14).
 		     `urlMode` vence o localStorage (AC-9). -->
-		<Map params={params} urlMode={page.url.searchParams.get('mapa')} theme={theme.value} />
+		<Map
+			params={params}
+			urlMode={page.url.searchParams.get('mapa')}
+			theme={theme.value}
+			{focusNeighborhood}
+		/>
 	</div>
 
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
@@ -109,6 +121,15 @@
 				{params}
 				theme={theme.value}
 				selectedTypes={filters.value.incidentTypes}
+				onSelectNeighborhood={(name) => {
+					// Objeto novo a cada clique: pedir o mesmo bairro de novo é um
+					// pedido novo e tem que voar de novo (spec 02-map AC-12).
+					focusNeighborhood = { name };
+					document.getElementById('mapa')?.scrollIntoView({
+						behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+						block: 'start'
+					});
+				}}
 				onToggleType={(type) =>
 					filters.set({
 						...filters.value,
@@ -118,7 +139,35 @@
 		</div>
 	</section>
 
-	<!-- ── Camada 3 — analista: proveniência e a saída para os dados ────── -->
+	<!-- ── Camada 3 — analista: a tabela, e a proveniência ──────────────── -->
+
+	<!-- A tabela voltou para a superfície principal a pedido (revisão da ADR-010).
+	     Os controles de filtro aparecem AQUI de novo, com o mesmo estado dos de
+	     cima: mudar o recorte para reler a tabela não pode exigir rolar a página
+	     inteira de volta. Não é duplicação de estado — são duas vistas do mesmo
+	     `filters`, então mexer num reflete no outro na hora. -->
+	<section aria-label="Ocorrências" class="section mt-14">
+		<h2 class="eyebrow">Ocorrências</h2>
+
+		<div class="mt-3 flex flex-wrap items-center gap-3">
+			<DateRange
+				value={filters.value.dateRange}
+				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
+			/>
+			<Filters
+				filters={filters.value}
+				onChange={(next) => filters.set(next)}
+				types={filterOptions.data?.types ?? []}
+				typesLoading={filterOptions.isLoading}
+			/>
+		</div>
+
+		<div class="mt-6">
+			<TableSection filters={filters.value} />
+		</div>
+	</section>
+
+	<!-- ── Procedência ──────────────────────────────────────────────────── -->
 
 	<footer class="section mt-16">
 		<h2 class="eyebrow">Procedência</h2>
