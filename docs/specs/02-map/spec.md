@@ -47,14 +47,31 @@ Timeline (cortada até ter auto-play — ADR-010) · export de imagem (custo de
 
 Seams: `lib/map/*` (puro) para a lógica; a instância MapLibre para o resto.
 
-### AC-1 — A densidade chega ao mapa
+### ~~AC-1~~ — superseded by AC-16
+
+~~**Dado** um recorte com ocorrências e o modo densidade ativo, **quando** o mapa
+carrega, **então** a camada é alimentada por células vindas de
+`/occurrences/density/`.~~
+
+**Por que caiu.** O critério assumia que a grade agregada era a entrada certa do
+campo de calor, e que os pontos crus do React eram só um fallback acidental. É o
+contrário: a camada `heatmap` do MapLibre **já faz a própria estimativa de
+densidade**, somando um kernel por feature dentro do raio. Entregar a ela uma
+grade pré-binada em células de ~2 km bina o dado duas vezes, e o desenho vira uma
+malha de bolhas igualmente espaçadas — reticulado visível, não mapa de calor.
+
+O AC-1 estava certo sobre o **bug** (a query nunca disparava) e errado sobre o
+**remédio**. O bug segue corrigido e coberto por AC-2.
+
+### AC-16 — O campo de calor vem de ocorrências
 
 **Dado** um recorte com ocorrências e o modo densidade ativo
-**Quando** o mapa carrega
-**Então** a camada é alimentada por células vindas de `/occurrences/density/`,
-não por pontos crus pesados
+**Quando** o mapa desenha o campo de calor
+**Então** a fonte da camada são as ocorrências individuais, numa fonte **sem
+cluster**, e não a grade agregada
 
-*O critério que a implementação React falhava silenciosamente.*
+*Fonte com cluster também não serve: o heatmap enxergaria bolhas de cluster em
+vez de ocorrências.*
 
 ### AC-2 — Densidade sem bbox é válida
 

@@ -30,12 +30,12 @@ import {
 	type Mode
 } from '$lib/viz/colors';
 import type { Incident } from '$lib/data/ui-types';
-import type { DensityFeature } from '$lib/data/api-types';
 import { STEP_PROPERTY, choroplethFillColor, choroplethFillOpacity } from '$lib/map/choropleth';
 import type { DisplayMode } from './mapState';
 
 export const SOURCE_POINTS = 'incidents';
-export const SOURCE_DENSITY = 'incidents-density';
+/** Pontos crus, sem cluster, só para o campo de calor. */
+export const SOURCE_HEAT = 'incidents-heat';
 export const SOURCE_HOODS = 'neighborhoods';
 
 export const LAYER_CLUSTERS = 'clusters';
@@ -120,30 +120,41 @@ export function severityLegend(mode: Mode = 'light'): LegendRow[] {
 // --- Densidade ------------------------------------------------------------
 
 /**
- * Peso da célula, normalizado pela célula MAIS CHEIA do recorte atual.
+ * Peso de cada ocorrência no campo de calor.
  *
- * Um teto fixo era o que tornava a densidade inútil: com o teto em 20 e as
- * células reais vindo com 1–3 ocorrências, todo peso caía em ~0.05 e o heatmap
- * ficava praticamente invisível. O recorte de um mês no Rio tem dezenas de
- * ocorrências, não centenas por célula — o teto tem que vir do dado.
+ * ## Por que o heatmap NÃO usa `/occurrences/density/`
  *
- * `maxCount` é saneado para no mínimo 1 (recorte vazio não pode virar divisão
- * por zero nem peso infinito).
+ * A camada `heatmap` do MapLibre já faz a própria estimativa de densidade: ela
+ * soma um kernel gaussiano por feature dentro do `heatmap-radius`. Entregar a
+ * ela a **grade agregada** do backend bina o dado duas vezes — e como as células
+ * são centros num reticulado regular (0.02° ≈ 2 km no zoom da cidade), o
+ * resultado é literalmente uma malha de bolhas igualmente espaçadas. Fica com
+ * cara de xadrez, não de mapa de calor.
+ *
+ * Pontos crus dão o campo orgânico, com núcleos onde as ocorrências realmente
+ * se acumulam. É o que o mapa React desenhava — por acidente, via o fallback que
+ * existia porque a query de densidade nunca disparava lá — e é a entrada certa
+ * para esta camada.
+ *
+ * Peso 1 por ocorrência: quem acumula é o kernel, não o dado. O
+ * `heatmap-intensity` faz o ajuste por zoom.
+ *
+ * A grade agregada continua sendo a fonte certa para **contagem por célula** —
+ * o coroplético e o heatmap temporal —, onde há borda separando cada célula do
+ * fundo e o reticulado é a informação, não um artefato.
  */
-export function heatmapWeight(maxCount = 1): unknown[] {
-	const top = Math.max(1, maxCount);
-	return ['interpolate', ['linear'], ['coalesce', ['get', 'count'], 1], 0, 0, top, 1];
-}
-
-/** Maior `count` entre as células — o teto de normalização do peso. */
-export function maxCellCount(cells: readonly DensityFeature[] | undefined): number {
-	if (!cells?.length) return 1;
-	let top = 1;
-	for (const cell of cells) {
-		const count = Number((cell as { properties?: { count?: unknown } }).properties?.count);
-		if (Number.isFinite(count) && count > top) top = count;
-	}
-	return top;
+export function heatmapWeight(): number {
+	// Peso 1 por ocorrência, constante.
+	//
+	// O React interpolava `count` de 0→0 até 20→1, o que faz cada ocorrência
+	// pesar 0.05 — uma fórmula pensada para células com contagem, aplicada a
+	// pontos cujo `count` era sempre 1. Lá passava despercebido porque a viewport
+	// tinha milhares de pontos e o kernel somava assim mesmo; com o recorte
+	// padrão (dezenas de ocorrências) o campo simplesmente não aparece.
+	//
+	// Quem acumula é o kernel da camada, e quem ajusta por zoom é o
+	// `heatmap-intensity`. O peso não precisa fazer esse trabalho.
+	return 1;
 }
 
 export function heatmapIntensity(): unknown[] {
@@ -218,8 +229,18 @@ export function toPointsGeoJSON(incidents: readonly Incident[]) {
 	};
 }
 
-export function toDensityGeoJSON(cells: readonly DensityFeature[] | undefined) {
-	return { type: 'FeatureCollection' as const, features: cells ? [...cells] : [] };
+/** Pontos crus para o campo de calor — sem propriedades, só geometria. */
+export function toHeatGeoJSON(incidents: readonly Incident[]) {
+	return {
+		type: 'FeatureCollection' as const,
+		features: incidents
+			.filter((i) => Number.isFinite(i.longitude) && Number.isFinite(i.latitude))
+			.map((i) => ({
+				type: 'Feature' as const,
+				properties: {},
+				geometry: { type: 'Point' as const, coordinates: [i.longitude, i.latitude] }
+			}))
+	};
 }
 
 // --- As camadas, como dado ------------------------------------------------
@@ -282,8 +303,12 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 		},
 		{
 			id: LAYER_HEATMAP,
+			// `SOURCE_HEAT` é a fonte SEM cluster. Apontar para `SOURCE_POINTS`
+			// não serve: aquela tem clustering ligado, e um heatmap sobre fonte
+			// clusterizada enxerga bolhas de cluster, não ocorrências. O React
+			// mantinha a mesma separação (`incidents-heat`).
 			type: 'heatmap',
-			source: SOURCE_DENSITY,
+			source: SOURCE_HEAT,
 			layout: hidden,
 			paint: {
 				'heatmap-weight': heatmapWeight(),

@@ -49,15 +49,12 @@
 		LAYERS_BY_MODE,
 		LAYER_CLUSTERS,
 		LAYER_POINTS,
-		SOURCE_DENSITY,
-		LAYER_HEATMAP,
-		heatmapWeight,
-		maxCellCount,
+		SOURCE_HEAT,
 		SOURCE_HOODS,
 		SOURCE_POINTS,
 		mapLayers,
 		themePaint,
-		toDensityGeoJSON,
+		toHeatGeoJSON,
 		toPointsGeoJSON
 	} from './layers';
 	import {
@@ -315,9 +312,12 @@
 			clusterRadius: 50
 		});
 
-		instance.addSource(SOURCE_DENSITY, {
+		// Sem `cluster`, de propósito: esta é a fonte do campo de calor, e um
+		// heatmap sobre fonte clusterizada enxerga bolhas de cluster em vez de
+		// ocorrências.
+		instance.addSource(SOURCE_HEAT, {
 			type: 'geojson',
-			data: toDensityGeoJSON(density.data?.features)
+			data: toHeatGeoJSON(incidents)
 		});
 
 		instance.addSource(SOURCE_HOODS, {
@@ -385,13 +385,7 @@
 	// fazia o heatmap sumir quando as contagens eram baixas (ver layers.ts).
 	$effect(() => {
 		if (!ready || !map) return;
-		const cells = density.data?.features;
-		setData(SOURCE_DENSITY, toDensityGeoJSON(cells));
-		map.setPaintProperty(
-			LAYER_HEATMAP,
-			'heatmap-weight',
-			heatmapWeight(maxCellCount(cells)) as never
-		);
+		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
 	});
 
 	// Coroplético.
@@ -483,7 +477,7 @@
 				// As fontes voltam vazias; reempurrar aqui evita o mapa piscar sem
 				// dado enquanto os efeitos acima não reagem.
 				setData(SOURCE_POINTS, toPointsGeoJSON(incidents));
-				setData(SOURCE_DENSITY, toDensityGeoJSON(density.data?.features));
+				setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
 				if (choropleth) setData(SOURCE_HOODS, choropleth.data);
 				const shown = new Set(LAYERS_BY_MODE[displayMode]);
 				for (const layer of Object.values(LAYERS_BY_MODE).flat()) {

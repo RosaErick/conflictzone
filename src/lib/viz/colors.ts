@@ -93,25 +93,25 @@ export function thermalLegend(mode: Mode = 'light') {
 }
 
 // --- Severity: the state of a single incident -----------------------------
-// Three STATES (has deaths / has injuries / neither), not three magnitudes, so
-// they get three distinguishable hues — not three steps of one ramp. Painting
-// them as ramp steps is what made every dot on the map read as the same orange.
+// Os valores EXATOS do mapa React. São as mesmas três matizes da rampa térmica
+// do heatmap — e isso é deliberado no design original: o vermelho quer dizer o
+// mesmo ("mais grave"/"mais denso") nos dois lugares, então o olho aprende a
+// escala uma vez e a reusa entre os modos do mapa.
 //
-// Validated (dataviz/scripts/validate_palette.js, `--pairs all`, because on a
-// map every pair can sit side by side):
-//   light #c0392b,#eda100,#2a78d6 → all checks pass; worst pair CVD ΔE 22.7
-//   dark  #e66767,#eda100,#3987e5 → CVD ΔE 12.9, normal ΔE 17.1, contrast pass
-//
-// ⚠️ DOCUMENTED EXCEPTION: in dark mode the amber sits at OKLab L 0.764, above
-// the 0.67 band ceiling — a FAIL on the lightness-band check. Kept deliberately.
-// Every *separation* check passes, and the band is about consistent visual
-// weight, not legibility (a bright amber on a dark ground is not washed out).
-// The alternative that clears the band swaps amber for green, which introduces
-// a red↔green pair at ΔE 6.5 protan — worse for exactly the readers the check
-// protects. Revisit only with a candidate that clears both.
+// A versão anterior usava um vermelho-tijolo escuro e um azul mais frio, que
+// ficavam apagados sobre o basemap. Estes são saturados de propósito: um ponto
+// de 4–8 px precisa de croma alto para existir contra ruas e quadras.
 export const SEVERITY = {
-	light: { fatal: '#c0392b', injury: '#eda100', none: '#2a78d6' },
-	dark: { fatal: '#e66767', injury: '#eda100', none: '#3987e5' }
+	light: {
+		fatal: 'hsl(0, 84%, 60%)',
+		injury: 'hsl(45, 93%, 47%)',
+		none: 'hsl(187, 71%, 45%)'
+	},
+	dark: {
+		fatal: 'hsl(0, 84%, 63%)',
+		injury: 'hsl(45, 93%, 52%)',
+		none: 'hsl(187, 71%, 50%)'
+	}
 } as const;
 
 /** Legend rows for severity — same constants the layers paint with. */

@@ -14,7 +14,7 @@ import {
 	severityLegend,
 	severityRadius,
 	themePaint,
-	toDensityGeoJSON,
+	toHeatGeoJSON,
 	toPointsGeoJSON
 } from './layers';
 import type { Incident } from '$lib/data/ui-types';
@@ -105,8 +105,12 @@ describe('gravidade', () => {
 });
 
 describe('densidade', () => {
-	it('AC-1: o peso da célula lê a contagem que veio da API', () => {
-		expect(JSON.stringify(heatmapWeight())).toContain('"count"');
+	// ~~AC-1 (peso le a contagem da celula)~~ superseded by AC-16: o campo agora
+	// vem de ocorrencias, e cada uma pesa 1 — quem acumula e o kernel da camada.
+	it('AC-16: cada ocorrencia pesa 1 no campo — quem acumula e o kernel', () => {
+		// A formula do React (count 0->0, 20->1) faz cada ponto pesar 0.05 e o
+		// campo some no recorte padrao. Ver a nota em layers.ts.
+		expect(heatmapWeight()).toBe(1);
 	});
 
 	it('AC-5: legenda e rampa do heatmap usam os mesmos hex', () => {
@@ -120,16 +124,18 @@ describe('densidade', () => {
 		expect(densityLegendRows('light').map((r) => r.color)).toEqual([...THERMAL.light]);
 	});
 
-	it('AC-1: as células da API viram a fonte do heatmap sem reinterpretação', () => {
-		const cells = [
-			{
-				type: 'Feature' as const,
-				geometry: { type: 'Point' as const, coordinates: [-43.2, -22.9] as [number, number] },
-				properties: { count: 7 }
-			}
-		];
-		expect(toDensityGeoJSON(cells).features[0].properties.count).toBe(7);
-		expect(toDensityGeoJSON(undefined).features).toEqual([]);
+	// ~~AC-1 (celulas da API alimentam o heatmap)~~ superseded by AC-16.
+	// A camada `heatmap` faz a propria estimativa de densidade pelo raio do
+	// kernel; a grade agregada binava o dado duas vezes e desenhava um
+	// reticulado regular. Ver docs/specs/02-map/spec.md.
+	it('AC-16: o campo de calor e alimentado por ocorrencias, nao por celulas', () => {
+		const fc = toHeatGeoJSON([incident(), incident({ id: 'b', longitude: -43.2 })]);
+		expect(fc.features).toHaveLength(2);
+		expect(fc.features[0].geometry.coordinates).toEqual([-43.18, -22.97]);
+	});
+
+	it('AC-16: ocorrencia sem coordenada nao entra no campo de calor', () => {
+		expect(toHeatGeoJSON([incident({ longitude: Number.NaN })]).features).toHaveLength(0);
 	});
 });
 
