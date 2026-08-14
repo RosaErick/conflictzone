@@ -165,3 +165,26 @@ describe('comparisonWarnings', () => {
 		expect(comparisonWarnings(null, { initialdate: '2026-01-01', finaldate: '2026-02-01' })).toEqual([]);
 	});
 });
+
+describe('faixa estável adaptativa', () => {
+	it('recorte curto: qualquer movimento conta, senão o mapa fica vazio', () => {
+		// Num par de 30 dias os deltas são 0 ou ±1. Com faixa fixa em 1, TUDO
+		// virava estável e a tela lia como vazia.
+		const rows = compareGrids(
+			[cell(-43.1, -22.9, 1), cell(-43.2, -22.9, 2)],
+			[cell(-43.1, -22.9, 2), cell(-43.2, -22.9, 1)]
+		);
+		expect(rows.filter((r) => r.bucket !== 0)).toHaveLength(2);
+	});
+
+	it('recorte com movimento grande volta a filtrar ruído de ±1', () => {
+		const rows = compareGrids(
+			[cell(-43.1, -22.9, 1), cell(-43.2, -22.9, 10)],
+			[cell(-43.1, -22.9, 2), cell(-43.2, -22.9, 30)]
+		);
+		const ruido = rows.find((r) => r.lng === -43.1);
+		const real = rows.find((r) => r.lng === -43.2);
+		expect(ruido?.bucket).toBe(0);
+		expect(real?.bucket).toBe(2);
+	});
+});

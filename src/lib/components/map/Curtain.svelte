@@ -79,14 +79,14 @@
 	<!-- Rótulos: dizem qual período é cada lado. Sem eles a cortina é bonita e
 	     ilegível. -->
 	<span
-		class="absolute top-2 left-2 rounded-sm bg-surface/90 px-2 py-1 text-xs text-ink-muted"
+		class="absolute top-2 left-2 rounded-sm border border-rule bg-surface px-2 py-1 text-xs font-medium text-ink"
 		style:opacity={position > 0.14 ? '1' : '0'}
 		style:transition="opacity 150ms ease"
 	>
 		{leftLabel}
 	</span>
 	<span
-		class="absolute top-2 right-2 rounded-sm bg-surface/90 px-2 py-1 text-xs text-ink-muted"
+		class="absolute top-2 right-2 rounded-sm border border-rule bg-surface px-2 py-1 text-xs font-medium text-ink"
 		style:opacity={position < 0.86 ? '1' : '0'}
 		style:transition="opacity 150ms ease"
 	>
@@ -110,29 +110,37 @@
 		onpointercancel={endDrag}
 		onkeydown={onKey}
 	>
-		<!-- A linha em si. Fina, na tinta do tema — não é decoração, é o eixo da
-		     leitura. -->
-		<span class="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-ink-muted"></span>
+		<!-- A linha, com HALO.
+		     Antes era 1 px em `ink-muted` — cinza sobre um basemap cinza, ou seja,
+		     tecnicamente desenhada e visualmente inexistente. O basemap muda
+		     (mínimo, detalhado, OSM completo) e o tema também, então nenhuma cor
+		     sozinha sobrevive a todos: a solução é a mesma dos rótulos do mapa —
+		     traço na tinta sobre um halo da superfície. -->
+		<span
+			class="absolute inset-y-0 left-1/2 w-[5px] -translate-x-1/2 bg-surface"
+			style:opacity="0.85"
+		></span>
+		<span class="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-ink"></span>
 
 		<!-- Punho: o alvo de toque tem 32 px de largura mesmo com a linha de 1 px,
 		     porque um alvo de 1 px é inalcançável no toque. -->
 		<span
-			class="absolute top-1/2 left-1/2 flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-rule bg-surface"
-			style:box-shadow="0 1px 3px rgb(0 0 0 / 0.18)"
+			class="absolute top-1/2 left-1/2 flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-ink bg-surface"
+			style:box-shadow="0 2px 8px rgb(0 0 0 / 0.28)"
 			style:transform-origin="center"
-			style:scale={dragging ? '1.1' : '1'}
+			style:scale={dragging ? '1.12' : '1'}
 			style:transition="scale 120ms ease"
 		>
 			<svg
-				width="14"
-				height="14"
+				width="16"
+				height="16"
 				viewBox="0 0 24 24"
 				fill="none"
 				stroke="currentColor"
-				stroke-width="2"
+				stroke-width="2.5"
 				stroke-linecap="round"
 				stroke-linejoin="round"
-				class="text-ink-muted"
+				class="text-ink"
 				aria-hidden="true"
 			>
 				<path d="m9 6-4 6 4 6M15 6l4 6-4 6" />

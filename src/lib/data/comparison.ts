@@ -128,7 +128,14 @@ export function compareGrids(
 	// de sentido conforme o período escolhido.
 	const scale = rows.reduce((top, row) => Math.max(top, Math.abs(row.delta)), 0);
 
-	return rows.map((row) => ({ ...row, bucket: bucketFor(row.delta, scale, stableBand) }));
+	// A faixa de "estável" acompanha a escala. Fixa em 1 ela funcionava para
+	// recortes longos e **apagava o mapa inteiro** nos curtos: num par de 30
+	// dias os deltas são 0 ou ±1, e tudo virava estável — sobravam meia dúzia de
+	// células e a tela lia como vazia. Quando o maior movimento do recorte é
+	// pequeno, qualquer movimento É o sinal.
+	const band = scale >= 3 ? stableBand : 0;
+
+	return rows.map((row) => ({ ...row, bucket: bucketFor(row.delta, scale, band) }));
 }
 
 /** O resumo em números — é o que permite o mapa dizer o que aconteceu. */

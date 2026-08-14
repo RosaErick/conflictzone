@@ -696,14 +696,17 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 					DIVERGING[theme][4],
 					DIVERGING[theme][2]
 				],
+				// Piso de 7 px: com recortes curtos o delta é 1, e um círculo de 4 px
+				// some no basemap. O raio ainda cresce com o movimento, mas a marca
+				// mínima tem que ser visível — senão o mapa mente por omissão.
 				'circle-radius': [
 					'interpolate',
 					['linear'],
 					['abs', ['get', 'delta']],
-					0,
-					4,
+					1,
+					7,
 					10,
-					16
+					18
 				],
 				'circle-opacity': 0.85,
 				'circle-stroke-width': 1,

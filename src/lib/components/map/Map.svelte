@@ -608,19 +608,6 @@
 		applyCurtain(map);
 	});
 
-	// Dentro do modo comparar, só a leitura escolhida fica acesa.
-	$effect(() => {
-		if (!ready || !map || displayMode !== 'comparar') return;
-		const on = compareView === 'cortina'
-			? [LAYER_CURTAIN_A, LAYER_CURTAIN_B]
-			: [LAYER_DIFF];
-		for (const layer of [LAYER_DIFF, LAYER_CURTAIN_A, LAYER_CURTAIN_B]) {
-			if (map.getLayer(layer)) {
-				map.setLayoutProperty(layer, 'visibility', on.includes(layer) ? 'visible' : 'none');
-			}
-		}
-	});
-
 	// Anel de destaque: acende só a ocorrência pedida pela tabela.
 	$effect(() => {
 		if (!ready || !map) return;
@@ -656,9 +643,21 @@
 	});
 
 	// Visibilidade por modo + persistência.
+	//
+	// ⚠️ Esta é a ÚNICA autoridade sobre visibilidade de camada. Havia um segundo
+	// efeito cuidando só do modo comparar, e os dois disputavam as mesmas
+	// camadas: dependendo de qual rodasse por último, os círculos da diferença
+	// continuavam desenhados por cima da cortina. Dentro de `comparar`, a leitura
+	// escolhida entra no cálculo aqui.
 	$effect(() => {
 		if (!ready || !map) return;
-		const shown = new Set(LAYERS_BY_MODE[displayMode]);
+		const shown = new Set(
+			displayMode === 'comparar'
+				? compareView === 'cortina'
+					? [LAYER_CURTAIN_A, LAYER_CURTAIN_B]
+					: [LAYER_DIFF]
+				: LAYERS_BY_MODE[displayMode]
+		);
 		for (const layer of Object.values(LAYERS_BY_MODE).flat()) {
 			if (map.getLayer(layer)) {
 				map.setLayoutProperty(layer, 'visibility', shown.has(layer) ? 'visible' : 'none');

@@ -273,6 +273,13 @@
 	     mas comparar 30 dias contra 365 e ler "60% a menos" é conclusão errada
 	     com aparência de dado, e o app não pode ficar calado sobre isso. Mesma
 	     disciplina dos pisos do lede: quando o número engana, diga. -->
+	{#if summary && view === 'diferenca' && summary.worse + summary.better > 0 && summary.worse + summary.better < 10}
+		<p class="mt-2 text-xs text-ink-faint">
+			Poucas áreas mudaram neste par de períodos — recortes mais longos mostram
+			padrão; recortes curtos mostram sobretudo o acaso.
+		</p>
+	{/if}
+
 	{#each warnings as warning (warning.kind)}
 		<p class="mt-2 flex items-start gap-1.5 text-xs text-ink-muted">
 			<span aria-hidden="true" class="pt-px" style:color="var(--color-accent)">▲</span>
