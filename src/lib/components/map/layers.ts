@@ -44,6 +44,9 @@ export const SOURCE_POINTS = 'incidents';
 export const SOURCE_HEAT = 'incidents-heat';
 /** Células com a diferença entre dois períodos — modo comparar. */
 export const SOURCE_DIFF = 'period-diff';
+/** Pontos crus de cada período comparado — alimentam a cortina. */
+export const SOURCE_HEAT_A = 'compare-heat-a';
+export const SOURCE_HEAT_B = 'compare-heat-b';
 export const SOURCE_HOODS = 'neighborhoods';
 /** Rótulos editoriais dos bairros de topo, desenhados sobre o mapa. */
 export const SOURCE_ANNOTATIONS = 'annotations';
@@ -59,6 +62,8 @@ export const LAYER_ANNOTATIONS = 'annotations-label';
 /** Anel de destaque em volta da ocorrência vinda da tabela. */
 export const LAYER_HIGHLIGHT = 'highlight-ring';
 export const LAYER_DIFF = 'period-diff-cells';
+export const LAYER_CURTAIN_A = 'curtain-a';
+export const LAYER_CURTAIN_B = 'curtain-b';
 
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
@@ -540,7 +545,7 @@ export const LAYERS_BY_MODE: Record<DisplayMode, string[]> = {
 	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS, LAYER_HIGHLIGHT],
 	heatmap: [LAYER_HEATMAP, LAYER_ANNOTATIONS],
 	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA],
-	comparar: [LAYER_DIFF]
+	comparar: [LAYER_DIFF, LAYER_CURTAIN_A, LAYER_CURTAIN_B]
 };
 
 /** Ordem importa: o coroplético é fundo, não marca — entra primeiro. */
@@ -617,6 +622,45 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'text-color': INK[theme],
 				'text-halo-color': SURFACE[theme],
 				'text-halo-width': 2
+			}
+		},
+		{
+			// --- Cortina: o campo de calor de cada período, lado a lado ----------
+			//
+			// Um mapa só, cortado por MERIDIANO. Em Web Mercator um meridiano é uma
+			// linha vertical na tela, então a posição do divisor vira longitude e as
+			// duas camadas são filtradas por ela — sem a segunda instância de mapa
+			// (e o segundo contexto WebGL) que a implementação clássica exige.
+			//
+			// A rampa é a MESMA nos dois lados: são a mesma medida em dois recortes
+			// de tempo, e cores diferentes por lado trocariam comparação de
+			// intensidade por comparação de matiz. Quem separa os lados é o divisor
+			// e o rótulo com as datas.
+			id: LAYER_CURTAIN_A,
+			type: 'heatmap',
+			source: SOURCE_HEAT_A,
+			filter: ['<', ['get', 'lng'], 180],
+			layout: hidden,
+			paint: {
+				'heatmap-weight': heatmapWeight(),
+				'heatmap-intensity': heatmapIntensity(),
+				'heatmap-color': heatmapColor(theme),
+				'heatmap-radius': heatmapRadius(),
+				'heatmap-opacity': 0.65
+			}
+		},
+		{
+			id: LAYER_CURTAIN_B,
+			type: 'heatmap',
+			source: SOURCE_HEAT_B,
+			filter: ['>=', ['get', 'lng'], -180],
+			layout: hidden,
+			paint: {
+				'heatmap-weight': heatmapWeight(),
+				'heatmap-intensity': heatmapIntensity(),
+				'heatmap-color': heatmapColor(theme),
+				'heatmap-radius': heatmapRadius(),
+				'heatmap-opacity': 0.65
 			}
 		},
 		{

@@ -42,6 +42,9 @@
 		loading?: boolean;
 		/** Alguma das duas densidades falhou. */
 		failed?: boolean;
+		/** Qual leitura da comparação está na tela. */
+		view?: 'cortina' | 'diferenca';
+		onViewChange?: (view: 'cortina' | 'diferenca') => void;
 		theme?: Mode;
 	}
 
@@ -52,6 +55,8 @@
 		summary,
 		loading = false,
 		failed = false,
+		view = 'cortina',
+		onViewChange,
 		theme = 'light'
 	}: Props = $props();
 
@@ -163,6 +168,32 @@
 			</label>
 		</fieldset>
 
+		<!-- Duas leituras da MESMA comparação, e as duas valem:
+		     • Cortina — o campo de calor de cada período, revelado ao arrastar.
+		       Mostra a intensidade real de cada um.
+		     • Diferença — onde subiu e onde caiu, já calculado.
+		     Uma responde "como era cada período", a outra "o que mudou". Trocar
+		     uma pela outra perde metade da pergunta. -->
+		<fieldset class="flex items-center border border-rule" style:border-radius="var(--radius-sm)">
+			<legend class="sr-only">Leitura da comparação</legend>
+			{#each [{ id: 'cortina', label: 'Cortina', hint: 'Cada período de um lado do divisor' }, { id: 'diferenca', label: 'Diferença', hint: 'Onde subiu e onde caiu' }] as option (option.id)}
+				<label
+					title={option.hint}
+					class="cursor-pointer px-2.5 py-1 text-xs has-checked:bg-surface-sunk has-checked:text-ink"
+				>
+					<input
+						type="radio"
+						name="cz-compare-view"
+						class="sr-only"
+						value={option.id}
+						checked={view === option.id}
+						onchange={() => onViewChange?.(option.id as 'cortina' | 'diferenca')}
+					/>
+					{option.label}
+				</label>
+			{/each}
+		</fieldset>
+
 		<div class="flex flex-wrap items-center gap-2">
 			{#each presets as preset (preset.label)}
 				<button
@@ -215,8 +246,15 @@
 		</p>
 
 		<ul class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+			{#if view === 'cortina'}
+				<li class="text-ink">Densidade nos dois lados</li>
+				<li class="text-ink-faint">
+					A mesma escala nos dois — é o que permite comparar intensidade. Arraste o
+					divisor, ou use as setas do teclado com ele em foco.
+				</li>
+			{:else}
 			<li class="text-ink">Mudança por área</li>
-			{#each divergingLegend(theme) as item (item.label)}
+				{#each divergingLegend(theme) as item (item.label)}
 				<li class="flex items-center gap-1.5">
 					<span
 						class="inline-block size-2.5 shrink-0 rounded-full"
@@ -227,6 +265,7 @@
 				</li>
 			{/each}
 			<li class="text-ink-faint">Círculo maior = movimento maior</li>
+			{/if}
 		</ul>
 	{/if}
 

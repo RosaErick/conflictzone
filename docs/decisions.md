@@ -370,31 +370,36 @@ rotação nem botão — controle que não faz nada é pior que nenhum.
 
 ---
 
-## ADR-018 — Comparação é mapa de DIFERENÇA, não cortina
+## ADR-018 — Comparação tem DUAS leituras: cortina e diferença
 
-**Decisão.** O modo `comparar` mostra **o que mudou** entre dois períodos
-escolhidos pelo leitor: célula que subiu em vermelho, que caiu em azul, estável
-não é desenhada. Mais uma frase de resumo com os números.
+**Decisão.** O modo `comparar` tem **duas leituras** da mesma comparação, e as
+duas ficam:
 
-### A cortina foi construída, testada e descartada
+- **Cortina** — o campo de calor de cada período, revelado ao arrastar um
+  divisor. Responde *"como era cada período"*.
+- **Diferença** — onde subiu (vermelho) e onde caiu (azul), já calculado.
+  Responde *"o que mudou"*.
 
-A primeira versão era um divisor arrastável, com o período A à esquerda e o B à
-direita, cortado por meridiano. Funcionava — e não comunicava. Três defeitos, e
-o primeiro é de fundo:
+São perguntas diferentes, e trocar uma pela outra perde metade.
 
-1. **Comparar de memória.** Com o corte por meridiano, você via o período A só
-   no oeste e o B só no leste. Para saber o que mudou num bairro era preciso
-   arrastar a linha por cima dele e lembrar o que se viu um segundo antes. Isso
-   é teste de memória, não comparação.
-2. **Nenhum número.** Dois campos de calor sem contagem não deixam ninguém
-   afirmar qual período foi pior.
-3. **Períodos fixos.** Travada em "o anterior de mesma duração" — atende um caso
-   e nega todos os outros (julho contra julho do ano passado, este ano contra o
-   passado, um mês de operação contra o seguinte).
+### O erro de percurso, registrado
 
-O mapa de diferença responde direto: **onde piorou, onde melhorou**. É o mesmo
-movimento do lede — afirmar em vez de exigir dedução. E os dois períodos passam
-a ser escolhidos, com atalhos para os recortes que de fato se pedem.
+Eu **removi a cortina** ao construir o mapa de diferença. Isso não foi pedido: o
+pedido era melhorar a comparação, e eu troquei em vez de somar. A cortina
+voltou.
+
+O diagnóstico que motivou a diferença continua válido — a cortina sozinha
+obrigava a comparar de memória (você via um período no oeste e o outro no leste)
+e não trazia número nenhum. Mas isso justificava **acrescentar** a leitura de
+diferença, não apagar a outra.
+
+O que a cortina realmente precisava, e ganhou:
+
+1. **Períodos escolhidos**, em vez de travados em "o anterior de mesma duração".
+2. **Rótulos com as datas** (`12/06/26 – 13/07/26`) em vez de "Período anterior"
+   / "Período atual", que não diziam qual era qual.
+3. **Números**, que agora vêm da frase de resumo, compartilhada pelas duas
+   leituras.
 
 ### Aqui a grade é a unidade, e não um artefato
 

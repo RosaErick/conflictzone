@@ -49,6 +49,7 @@
 	import Legend from './Legend.svelte';
 	import Timeline from './Timeline.svelte';
 	import ComparePanel from './ComparePanel.svelte';
+	import Curtain from './Curtain.svelte';
 
 	import PopupCard from './Popup.svelte';
 	import {
@@ -66,6 +67,11 @@
 		SOURCE_ANNOTATIONS,
 		LAYER_HIGHLIGHT,
 		SOURCE_DIFF,
+		SOURCE_HEAT_A,
+		SOURCE_HEAT_B,
+		LAYER_DIFF,
+		LAYER_CURTAIN_A,
+		LAYER_CURTAIN_B,
 		toDiffGeoJSON,
 		toAnnotationsGeoJSON,
 		themePaint,
@@ -220,6 +226,20 @@
 	 * revelar detalhe, não reescrever o resultado.
 	 */
 	const COMPARE_CELL = 0.01;
+
+	/** "12/06/26 – 13/07/26" — o rótulo de cada lado da cortina diz as DATAS. */
+	function periodLabel(p: { initialdate: string; finaldate: string }) {
+		const fmt = (iso: string) => {
+			const [y, m, d] = iso.split('-');
+			return `${d}/${m}/${y.slice(2)}`;
+		};
+		return `${fmt(p.initialdate)} – ${fmt(p.finaldate)}`;
+	}
+
+	/** Qual leitura da comparação está na tela. */
+	let compareView = $state<'cortina' | 'diferenca'>('cortina');
+	/** Posição do divisor da cortina, 0–1 da largura do mapa. */
+	let curtain = $state(0.5);
 	const densityA = createDensityQuery(
 		() => ({ ...params, ...(compareA ?? {}), cell: COMPARE_CELL }),
 		() => displayMode === 'comparar' && compareA !== null
@@ -228,6 +248,23 @@
 		() => ({ ...params, ...(compareB ?? {}), cell: COMPARE_CELL }),
 		() => displayMode === 'comparar' && compareB !== null
 	);
+
+	/**
+	 * Pontos crus de cada período — a cortina desenha CAMPO DE CALOR, e campo de
+	 * calor pede ponto cru: alimentar com a grade agregada produz reticulado
+	 * (ver a nota em `heatmapWeight`). A grade continua sendo a entrada da
+	 * *diferença*, onde ela é a unidade de análise e não um artefato.
+	 */
+	const pointsA = createMapPointsQuery(
+		() => ({ ...params, ...(compareA ?? {}) }),
+		() => displayMode === 'comparar' && compareView === 'cortina' && compareA !== null
+	);
+	const pointsB = createMapPointsQuery(
+		() => ({ ...params, ...(compareB ?? {}) }),
+		() => displayMode === 'comparar' && compareView === 'cortina' && compareB !== null
+	);
+	const incidentsA = $derived(transformOccurrences(pointsA.data?.data ?? []));
+	const incidentsB = $derived(transformOccurrences(pointsB.data?.data ?? []));
 
 	const diffCells = $derived(
 		compareGrids(densityA.data?.features, densityB.data?.features)
@@ -401,7 +438,10 @@
 						persistMapState(displayMode, { center: [center.lng, center.lat], zoom });
 					}, VIEWPORT_DEBOUNCE_MS);
 				};
-				instance.on('moveend', persist);
+				// A cortina é posição de TELA: mover ou aproximar muda qual meridiano
+			// está sob ela.
+			instance.on('move', () => applyCurtain(instance));
+			instance.on('moveend', persist);
 				instance.on('zoomend', persist);
 			} catch (cause) {
 				console.error('Falha ao carregar o mapa:', cause);
@@ -449,6 +489,16 @@
 		instance.addSource(SOURCE_HEAT, {
 			type: 'geojson',
 			data: toHeatGeoJSON(incidents)
+		});
+
+		instance.addSource(SOURCE_HEAT_A, {
+			type: 'geojson',
+			data: toHeatGeoJSON(incidentsA)
+		});
+
+		instance.addSource(SOURCE_HEAT_B, {
+			type: 'geojson',
+			data: toHeatGeoJSON(incidentsB)
 		});
 
 		instance.addSource(SOURCE_DIFF, {
@@ -529,10 +579,46 @@
 		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
 	});
 
-	// Células de diferença (modo comparar).
+	// Células de diferença e campos de calor da cortina (modo comparar).
 	$effect(() => {
 		if (!ready) return;
 		setData(SOURCE_DIFF, toDiffGeoJSON(diffCells));
+		setData(SOURCE_HEAT_A, toHeatGeoJSON(incidentsA));
+		setData(SOURCE_HEAT_B, toHeatGeoJSON(incidentsB));
+	});
+
+	/**
+	 * A cortina: converte a posição do divisor (0–1 da tela) para uma LONGITUDE e
+	 * filtra as duas camadas por ela. Recalcula em `move`/`zoom` — o divisor fica
+	 * parado na tela e é o meridiano que acompanha o mapa por baixo.
+	 */
+	function applyCurtain(instance: MapLibreMap) {
+		if (!instance.getLayer(LAYER_CURTAIN_A)) return;
+		const width = instance.getCanvas().clientWidth;
+		const lng = instance.unproject([width * curtain, 0]).lng;
+		instance.setFilter(LAYER_CURTAIN_A, ['<', ['get', 'lng'], lng] as never);
+		instance.setFilter(LAYER_CURTAIN_B, ['>=', ['get', 'lng'], lng] as never);
+	}
+
+	$effect(() => {
+		curtain;
+		displayMode;
+		compareView;
+		if (!ready || !map) return;
+		applyCurtain(map);
+	});
+
+	// Dentro do modo comparar, só a leitura escolhida fica acesa.
+	$effect(() => {
+		if (!ready || !map || displayMode !== 'comparar') return;
+		const on = compareView === 'cortina'
+			? [LAYER_CURTAIN_A, LAYER_CURTAIN_B]
+			: [LAYER_DIFF];
+		for (const layer of [LAYER_DIFF, LAYER_CURTAIN_A, LAYER_CURTAIN_B]) {
+			if (map.getLayer(layer)) {
+				map.setLayoutProperty(layer, 'visibility', on.includes(layer) ? 'visible' : 'none');
+			}
+		}
 	});
 
 	// Anel de destaque: acende só a ocorrência pedida pela tabela.
@@ -782,6 +868,15 @@
 		     the whole cascade fight. -->
 		<div bind:this={container} class="h-full w-full"></div>
 
+		{#if displayMode === 'comparar' && compareView === 'cortina' && ready && !error && compareA && compareB}
+			<Curtain
+				position={curtain}
+				onPositionChange={(value) => (curtain = value)}
+				leftLabel={periodLabel(compareA)}
+				rightLabel={periodLabel(compareB)}
+			/>
+		{/if}
+
 
 		{#if !ready && !error}
 			<p
@@ -814,7 +909,9 @@
 			b={compareB}
 			onChange={(a, b) => onCompareChange?.(a, b)}
 			summary={compareA && compareB ? diffSummary : null}
-			loading={densityA.isLoading || densityB.isLoading}
+			view={compareView}
+			onViewChange={(v) => (compareView = v)}
+			loading={densityA.isLoading || densityB.isLoading || pointsA.isLoading || pointsB.isLoading}
 			failed={Boolean(densityA.error || densityB.error)}
 			{theme}
 		/>
