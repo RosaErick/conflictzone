@@ -25,6 +25,11 @@ export default defineConfig(({ mode }) => {
 		// maplibre from pre-bundling leaves its worker URL intact.
 		optimizeDeps: { exclude: ['maplibre-gl'] },
 
+		// O worker do MapLibre é ESM e importa um irmão (`maplibre-gl-shared.mjs`).
+		// No formato IIFE padrão do Vite esse import não sobrevive; em `es` o
+		// worker sai como módulo e o irmão entra no bundle dele.
+		worker: { format: 'es' },
+
 		server: {
 			proxy: {
 				// `/api/occurrences/stats/` → `<apiTarget>/occurrences/stats/`.
@@ -42,6 +47,20 @@ export default defineConfig(({ mode }) => {
 		plugins: [
 			tailwindcss(),
 			sveltekit({
+				/**
+				 * Caminho base do app.
+				 *
+				 * Vazio em dev e em qualquer host que sirva na raiz. No GitHub Pages
+				 * de **projeto** o site fica em `usuario.github.io/<repo>/`, e sem
+				 * isto todo asset resolve para a raiz do domínio e dá 404 — o site
+				 * sobe e não carrega JS nenhum.
+				 *
+				 * Vem de `BASE_PATH` para o workflow poder passar `/<repo>` sem
+				 * ninguém editar código. Site de usuário/organização ou domínio
+				 * próprio servem na raiz e não precisam de nada.
+				 */
+				// O tipo exige `''` ou algo começando com `/`; um env solto é `string`.
+				paths: { base: (env.BASE_PATH ?? '') as '' | `/${string}` },
 				compilerOptions: {
 					// Runes mode for our own code; libraries keep their own setting.
 					runes: ({ filename }) =>

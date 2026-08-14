@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { DEFAULT_REGION } from '$lib/data/filters';
 	import type { ThemeState } from '$lib/state/theme.svelte';
 	import Logo from './Logo.svelte';
@@ -11,7 +12,7 @@
 <header class="border-b border-rule">
 	<div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
 		<div class="flex items-center gap-2.5">
-			<a href="/" class="flex items-center gap-2.5 text-ink no-underline">
+			<a href="{base}/" class="flex items-center gap-2.5 text-ink no-underline">
 				<Logo size={22} />
 				<!-- Sem gradiente no texto: o React usava `.gradient-text` e era um dos
 				     tiques que a ADR-003 removeu. A marca é a mira; o nome é tipografia. -->
@@ -23,7 +24,7 @@
 		</div>
 
 		<nav class="flex items-center gap-5 text-sm">
-			<a href="/sobre" class="text-ink-muted no-underline transition-colors hover:text-ink">Sobre</a>
+			<a href="{base}/sobre" class="text-ink-muted no-underline transition-colors hover:text-ink">Sobre</a>
 			<button
 				type="button"
 				onclick={() => theme.toggle()}

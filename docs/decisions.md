@@ -456,3 +456,29 @@ assim não estava pronta:
 - **Sem estados de falha.** Erro numa das densidades e "os dois períodos sem
   nenhuma ocorrência" agora são ditos, em vez de virarem um mapa vazio sem
   explicação.
+
+## ADR-019 — Hospedagem no GitHub Pages, com `base` vindo do ambiente
+
+**Contexto.** O app é estático (ADR-005: adapter-static, R$ 0). Pages é gratuito
+em repositório público, publica pelo Actions e não pede cartão.
+
+**Decisão.** Publicar no Pages. O `paths.base` sai de `BASE_PATH`, lido em
+`vite.config.ts`, em vez de ficar escrito no código: site de **projeto** serve em
+`usuario.github.io/<repo>/` e precisa de `/<repo>`; site de usuário e domínio
+próprio servem na raiz e precisam de vazio. Um valor fixo estaria errado em
+metade dos casos, e errar aqui derruba **todos** os assets de uma vez.
+
+**O que isso custou em código.** Com `paths.base` configurado, o prerender passa
+a falhar em qualquer link interno `/` puro — cinco existiam e viraram `{base}/`.
+O erro é bom: falha no build em vez de falhar em produção.
+
+**O que ficou pendente e não é do frontend.** A API responde só em HTTP; o Pages
+serve só em HTTPS, e o navegador bloqueia *mixed content* antes de a requisição
+sair. Não há contorno possível no cliente. Publicar antes de a API ter TLS coloca
+no ar um app que desenha o mapa e não mostra dado. Medido, com as duas saídas de
+`curl`, em [`deploy.md`](deploy.md).
+
+**Rejeitado.** Vercel e Netlify resolveriam o HTTPS e o proxy sozinhos, mas
+trocam um host burro e gratuito para sempre por uma conta com plano — e o
+bloqueio real é da API, que continuaria em HTTP para qualquer outro cliente.
+Consertar na origem serve o app inteiro; contornar no host serve só esta cópia.

@@ -8,9 +8,10 @@ que está **congelado**.
 | Doc | O quê |
 |---|---|
 | [`../CLAUDE.md`](../CLAUDE.md) | Regras de trabalho neste repo. Leia antes de tudo. |
-| [`decisions.md`](decisions.md) | As 11 ADRs que definem o projeto — de onde veio cada escolha e o que foi rejeitado |
+| [`decisions.md`](decisions.md) | As 18 ADRs que definem o projeto — de onde veio cada escolha e o que foi rejeitado |
 | [`design-system.md`](design-system.md) | Tokens, paleta validada, tipografia |
 | [`roadmap.md`](roadmap.md) | O que existe, o que foi cortado, e o ledger de atalhos |
+| [`deploy.md`](deploy.md) | Publicar no GitHub Pages — e o bloqueador de HTTPS que ainda impede |
 | [`specs/`](specs/) | Specs SDD com critérios de aceite numerados |
 
 ## Specs

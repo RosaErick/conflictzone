@@ -1,0 +1,72 @@
+# Publica o app estático no GitHub Pages.
+#
+# ⚠️ ANTES DE ISTO SERVIR PARA ALGUMA COISA, leia docs/deploy.md. O app sobe e
+# funciona, mas mostra ZERO DADO enquanto a API estiver em HTTP puro: a página
+# é servida por HTTPS e o navegador bloqueia requisição HTTP a partir dela. Não
+# há contorno no frontend.
+name: Deploy (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Uma publicação por vez; não cancela a que já está no ar.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # O build (esbuild) NÃO checa tipos — por isso os dois passos separados.
+      # São gate de publicação de propósito: um site quebrado no ar é pior que
+      # um deploy que não aconteceu.
+      - run: npm run check
+      - run: npm test
+
+      - name: Build
+        env:
+          # Site de PROJETO fica em usuario.github.io/<repo>/. Para site de
+          # usuário/organização ou domínio próprio, deixe vazio.
+          BASE_PATH: /${{ github.event.repository.name }}
+          # A URL da API entra aqui. Enquanto for HTTP, o site sobe sem dado —
+          # ver docs/deploy.md.
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: npm run build
+
+      # O Pages serve `404.html` para qualquer caminho que não exista como
+      # arquivo. Como o app é uma SPA, o mesmo shell atende — sem isto, um
+      # caminho errado cai na página 404 do GitHub em vez da nossa.
+      - run: cp build/index.html build/404.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

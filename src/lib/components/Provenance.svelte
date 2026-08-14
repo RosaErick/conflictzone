@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { getHealth, checkFogoCruzadoHealth } from '$lib/api/occurrences';
 
@@ -45,5 +46,5 @@
 	{:else if state === 'ok' && ageHours !== null}
 		<span data-state="ok">Atualizados há {freshness(ageHours)}.</span>
 	{/if}
-	<a href="/sobre" class="text-ink-muted">Metodologia e limites</a>.
+	<a href="{base}/sobre" class="text-ink-muted">Metodologia e limites</a>.
 </p>

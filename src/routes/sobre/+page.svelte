@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { base } from '$app/paths';
+</script>
+
 <svelte:head>
 	<title>Sobre — Conflict Zone</title>
 	<meta
@@ -65,5 +69,5 @@
 		</ul>
 	</section>
 
-	<p class="mt-12"><a href="/" class="text-ink-muted">Voltar ao início</a></p>
+	<p class="mt-12"><a href="{base}/" class="text-ink-muted">Voltar ao início</a></p>
 </main>

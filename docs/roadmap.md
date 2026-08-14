@@ -127,6 +127,17 @@ roda do mouse).
 - [x] **Lede rotativo** (ADR-017) — várias leituras do mesmo recorte, 4 s cada,
   pausável no próprio texto, com dissolvência.
 
+## Descoberto ao preparar o deploy — resolvido
+
+- [x] **Worker do MapLibre dava 404 no build de produção.** O `optimizeDeps.exclude`
+  consertou só o `dev`. Em produção o MapLibre monta a URL do worker em runtime a
+  partir do `import.meta.url` do bundle — padrão dinâmico demais para o Vite
+  analisar —, então o arquivo nunca era emitido e o mapa ficava em "Carregando o
+  mapa…" para sempre. Nunca tinha aparecido porque nada até aqui rodava o build
+  servido. Corrigido com `?worker&url` + `worker: { format: 'es' }` (o worker é
+  ESM e importa um irmão) e `setWorkerUrl`. Verificado servindo o build sob
+  subcaminho: zero 404, o mapa carrega.
+
 ## Bloqueado
 
 - [ ] **Coroplético — asset de bairros.** Fonte confirmada real: data.rio / IPP,
@@ -140,6 +151,15 @@ roda do mouse).
   e degrada com mensagem visível quando ausente. **Decisão sua:** aceitar o risco
   de licença, pedir esclarecimento ao IPP, ou procurar outra fonte.
 - [ ] **Centroide de bairro pelo polígono** — depende do asset acima.
+
+- [ ] **Publicar no GitHub Pages.** O lado do frontend está pronto e verificado
+  com build real (`paths.base` por `BASE_PATH`, links internos com `{base}`,
+  `.nojekyll`, workflow com `check` + testes como gate, fallback SPA em
+  `404.html`). **Bloqueio:** a API responde só em HTTP e o Pages serve só em
+  HTTPS — o navegador bloqueia *mixed content* e o site sobe sem dado nenhum.
+  Não há contorno no cliente. Falta também CORS para a origem do Pages, e o repo
+  ainda não tem remote. Runbook completo, com as medições, em `deploy.md`
+  (ADR-019). **Gatilho:** TLS na API.
 
 - [ ] **Export de imagem do mapa.** Exige `preserveDrawingBuffer: true`, que tem
   custo contínuo de performance. **Gatilho:** demanda real.

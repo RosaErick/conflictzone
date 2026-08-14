@@ -33,6 +33,8 @@
 	import type { GeoJSONSource, Map as MapLibreMap, Popup as MapLibrePopup } from 'maplibre-gl';
 	// Static on purpose — see the note at the dynamic import below.
 	import 'maplibre-gl/dist/maplibre-gl.css';
+	// Ver `setWorkerUrl` abaixo: sem isto o worker 404 em produção.
+	import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 
 	import type { NeighborhoodDataItem, OccurrenceQueryParams } from '$lib/data/api-types';
 	import type { Incident } from '$lib/data/ui-types';
@@ -403,6 +405,19 @@
 				const module = await import('maplibre-gl');
 				if (disposed || !container) return;
 				maplibre = module;
+
+				// O MapLibre monta a URL do worker em runtime, a partir do
+				// `import.meta.url` do próprio bundle:
+				//   new URL('./maplibre-gl-worker.mjs', import.meta.url)
+				// Padrão dinâmico demais para o Vite analisar, então ele nunca emite
+				// o arquivo — e no build de produção o worker dá 404 em
+				//   /_app/immutable/chunks/maplibre-gl-worker.mjs
+				// A falha é silenciosa do pior jeito, a mesma do `optimizeDeps` no
+				// dev: o canvas é criado, nenhum erro dispara, nenhum tile é
+				// decodificado, e o mapa fica em "Carregando o mapa…" para sempre.
+				// O `?url` faz o Vite emitir o worker como asset de verdade, com o
+				// hash e o `paths.base` corretos.
+				module.setWorkerUrl(workerUrl);
 
 				const instance = new module.Map({
 					container,
