@@ -1,3 +1,18 @@
+<script module lang="ts">
+	import type { FilterState as FilterStateType } from '$lib/data/filters';
+
+	/**
+	 * Quantos filtros **não-período** estão ativos — o número no botão do dock.
+	 * Vive no script de módulo porque quem chama é outro componente; um `export`
+	 * no script de instância viraria prop, não export de módulo.
+	 */
+	export const activeCount = (f: FilterStateType) =>
+		f.incidentTypes.length +
+		(f.policePresence !== 'all' ? 1 : 0) +
+		(f.victimStatus !== 'all' ? 1 : 0) +
+		(f.timeOfDay !== 'all' ? 1 : 0);
+</script>
+
 <script lang="ts">
 	/**
 	 * The non-period filters, plus the removable chips for whatever is active.
@@ -18,6 +33,12 @@
 	import { formatDate, formatRangeLabel } from '$lib/data/dateRange';
 
 	interface Props {
+		/**
+		 * Qual metade renderizar. O dock flutuante mostra os **chips** sempre (são
+		 * o resumo do recorte, e removíveis) e esconde os **controles** atrás de
+		 * uma revelação, para caber numa linha quando está grudado no topo.
+		 */
+		part?: 'all' | 'controls' | 'chips';
 		filters: FilterState;
 		onChange: (next: FilterState) => void;
 		/** Occurrence types available in the selected period. */
@@ -25,7 +46,7 @@
 		typesLoading?: boolean;
 	}
 
-	let { filters, onChange, types, typesLoading = false }: Props = $props();
+	let { part = 'all', filters, onChange, types, typesLoading = false }: Props = $props();
 
 	const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) =>
 		onChange({ ...filters, [key]: value });
@@ -84,7 +105,8 @@
 	});
 </script>
 
-<div class="flex flex-wrap items-center gap-3">
+{#if part !== 'chips'}
+<div class="flex flex-wrap items-center gap-2.5">
 	<details class="relative">
 		<summary
 			class="border-rule text-ink cursor-pointer list-none rounded-sm border px-3 py-1.5 text-sm"
@@ -148,21 +170,15 @@
 		</select>
 	</label>
 
-	{#if chips.length > 0}
-		<button
-			type="button"
-			class="text-ink-faint hover:text-ink cursor-pointer border-0 bg-transparent text-sm"
-			onclick={() => onChange(defaultFilters)}>Limpar</button
-		>
-	{/if}
 </div>
+{/if}
 
 <!-- `w-full` (base 100%) empurra os chips para a própria linha. Este componente
      tem duas raízes e a seção que o usa é um `flex flex-wrap`, então sem isso a
      lista vira irmã de flex e senta ao LADO dos controles, desalinhada com o
      resto da seção. -->
-{#if chips.length > 0}
-	<ul class="mt-1 flex w-full flex-wrap gap-2">
+{#if part !== 'controls' && chips.length > 0}
+	<ul class="flex w-full flex-wrap items-center gap-2">
 		{#each chips as chip (chip.label)}
 			<li>
 				<button

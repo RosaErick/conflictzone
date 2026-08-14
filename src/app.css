@@ -127,15 +127,23 @@ html[data-theme='dark'] {
 	}
 }
 
-/* --- Chrome do popup do MapLibre ------------------------------------------
-   Deliberadamente FORA de `@layer`: a folha do MapLibre também é, e CSS sem
-   layer vence CSS em layer. Escrever isto dentro de `@layer base` perderia para
-   `.maplibregl-popup-content{background:#fff}` e o popup continuaria branco no
-   tema escuro — o mesmo mecanismo que colapsava o container do mapa.
+/* --- Chrome do popup e dos controles do MapLibre ---------------------------
+   Duas coisas, e as duas são necessárias:
+
+   1. **Fora de `@layer`** — a folha do MapLibre também é, e CSS sem layer vence
+      CSS em layer. Dentro de `@layer base` isto perderia de saída.
+
+   2. **Especificidade dobrada** (`.maplibregl-map .x`, não `.x`) — porque com a
+      MESMA especificidade quem decide é a ordem do documento, e a ordem não
+      está sob nosso controle: este arquivo entra no CSS do *layout*
+      (`0.*.css`), enquanto `maplibre-gl.css` entra no CSS da *rota*
+      (`2.*.css`), que carrega depois. O resultado era o popup ficar com o fundo
+      branco do MapLibre e o texto claro do tema escuro por cima — cinza sobre
+      branco, ilegível. Prefixar com `.maplibregl-map` tira a ordem da jogada.
 
    O MapLibre desenha a "seta" com border-color, então cada âncora precisa da
    sua regra; sem isso a seta fica branca apontando para um cartão escuro. */
-.maplibregl-popup-content {
+.maplibregl-map .maplibregl-popup-content {
 	background: var(--color-surface);
 	color: var(--color-ink);
 	border: 1px solid var(--color-rule);
@@ -145,24 +153,24 @@ html[data-theme='dark'] {
 	font-family: var(--font-sans);
 }
 
-.maplibregl-popup-anchor-top .maplibregl-popup-tip,
-.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
-.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
 	border-bottom-color: var(--color-surface);
 }
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
-.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
-.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-map .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
 	border-top-color: var(--color-surface);
 }
-.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-left .maplibregl-popup-tip {
 	border-right-color: var(--color-surface);
 }
-.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+.maplibregl-map .maplibregl-popup-anchor-right .maplibregl-popup-tip {
 	border-left-color: var(--color-surface);
 }
 
-.maplibregl-popup-close-button {
+.maplibregl-map .maplibregl-popup-close-button {
 	color: var(--color-ink-faint);
 	font-size: 1.125rem;
 	line-height: 1;
@@ -171,28 +179,28 @@ html[data-theme='dark'] {
 	border-radius: var(--radius-sm);
 	transition: color 150ms ease, background-color 150ms ease;
 }
-.maplibregl-popup-close-button:hover {
+.maplibregl-map .maplibregl-popup-close-button:hover {
 	background: var(--color-surface-sunk);
 	color: var(--color-ink);
 }
 
 /* Os controles do MapLibre também nascem brancos. */
-.maplibregl-ctrl-group {
+.maplibregl-map .maplibregl-ctrl-group {
 	background: var(--color-surface);
 	border: 1px solid var(--color-rule);
 	box-shadow: none;
 }
-.maplibregl-ctrl-group button + button {
+.maplibregl-map .maplibregl-ctrl-group button + button {
 	border-top: 1px solid var(--color-rule);
 }
-.maplibregl-ctrl-attrib {
+.maplibregl-map .maplibregl-ctrl-attrib {
 	background: color-mix(in srgb, var(--color-surface) 88%, transparent);
 	color: var(--color-ink-muted);
 }
-.maplibregl-ctrl-attrib a {
+.maplibregl-map .maplibregl-ctrl-attrib a {
 	color: var(--color-ink-muted);
 }
-html[data-theme='dark'] .maplibregl-ctrl-icon {
+html[data-theme='dark'] .maplibregl-map .maplibregl-ctrl-icon {
 	filter: invert(1) hue-rotate(180deg);
 }
 

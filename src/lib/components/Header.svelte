@@ -23,7 +23,6 @@
 		</div>
 
 		<nav class="flex items-center gap-5 text-sm">
-			<a href="/dados" class="text-ink-muted no-underline transition-colors hover:text-ink">Dados</a>
 			<a href="/sobre" class="text-ink-muted no-underline transition-colors hover:text-ink">Sobre</a>
 			<button
 				type="button"

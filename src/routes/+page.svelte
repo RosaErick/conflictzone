@@ -1,8 +1,7 @@
 <script lang="ts">
 	import Provenance from '$lib/components/Provenance.svelte';
 	import Lede from '$lib/components/Lede.svelte';
-	import DateRange from '$lib/components/DateRange.svelte';
-	import Filters from '$lib/components/Filters.svelte';
+	import FilterDock from '$lib/components/FilterDock.svelte';
 	import Map from '$lib/components/map/Map.svelte';
 	import Figures from '$lib/components/figures/Figures.svelte';
 	import TableSection from '$lib/components/table/TableSection.svelte';
@@ -10,6 +9,7 @@
 	import { page } from '$app/state';
 	import { createFilterState } from '$lib/state/filters.svelte';
 	import { prefersReducedMotion } from '$lib/components/map/mapState';
+	import { createMapTheme } from '$lib/state/mapTheme.svelte';
 	import type { ThemeState } from '$lib/state/theme.svelte';
 	import { getContext } from 'svelte';
 	import { createFilterOptionsQuery } from '$lib/query/filters';
@@ -31,6 +31,8 @@
 	// O mapa, os plots e a grade hora×dia desenham fora do CSS e precisam do
 	// valor absoluto do tema — daí ele descer explicitamente até eles.
 	const theme = getContext<ThemeState>('cz:theme');
+	// Tema do mapa, separado do da página (padrão: segue a página).
+	const mapTheme = createMapTheme(() => theme.value);
 
 	const params = $derived(filtersToApiParams(filters.value));
 
@@ -89,28 +91,24 @@
 		<Map
 			params={params}
 			urlMode={page.url.searchParams.get('mapa')}
-			theme={theme.value}
+			theme={mapTheme.value}
+			mapThemePref={mapTheme.pref}
+			onMapThemeChange={(pref) => mapTheme.set(pref)}
 			{focusNeighborhood}
 		/>
 	</div>
 
-	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
+	<!-- ── Controles — abaixo do achado, nunca acima (spec 00-shell AC-1) ── -->
 
-	<section aria-label="Filtros" class="section mt-14">
-		<h2 class="eyebrow">Recorte</h2>
-		<div class="mt-3 flex flex-wrap items-center gap-3">
-			<DateRange
-				value={filters.value.dateRange}
-				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
-			/>
-			<Filters
-				filters={filters.value}
-				onChange={(next) => filters.set(next)}
-				types={filterOptions.data?.types ?? []}
-				typesLoading={filterOptions.isLoading}
-			/>
-		</div>
-	</section>
+	<!-- Uma barra só, que gruda no topo a partir daqui e acompanha o leitor pelo
+	     resto da página. Ver a nota em FilterDock.svelte para por que `sticky` e
+	     não `fixed`. -->
+	<FilterDock
+		filters={filters.value}
+		onChange={(next) => filters.set(next)}
+		types={filterOptions.data?.types ?? []}
+		typesLoading={filterOptions.isLoading}
+	/>
 
 	<!-- ── Camada 2 — jornalista: as figuras que sustentam a frase ──────── -->
 
@@ -149,20 +147,7 @@
 	<section aria-label="Ocorrências" class="section mt-14">
 		<h2 class="eyebrow">Ocorrências</h2>
 
-		<div class="mt-3 flex flex-wrap items-center gap-3">
-			<DateRange
-				value={filters.value.dateRange}
-				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
-			/>
-			<Filters
-				filters={filters.value}
-				onChange={(next) => filters.set(next)}
-				types={filterOptions.data?.types ?? []}
-				typesLoading={filterOptions.isLoading}
-			/>
-		</div>
-
-		<div class="mt-6">
+		<div class="mt-5">
 			<TableSection filters={filters.value} />
 		</div>
 	</section>

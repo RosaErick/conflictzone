@@ -26,6 +26,7 @@ import {
 	SEVERITY,
 	THERMAL,
 	SURFACE,
+	INK,
 	severityLegend as severityLegendFromPalette,
 	type Mode
 } from '$lib/viz/colors';
@@ -49,8 +50,15 @@ export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
 
-/** Degraus da rampa usados pelos três níveis de agrupamento — bem separados. */
-const CLUSTER_STEPS = [1, 3, 4] as const;
+/**
+ * Degraus da rampa usados pelos três níveis de agrupamento.
+ *
+ * `2 · 3 · 4`, não `1 · 3 · 4`: desde que o agrupamento virou **anel vazado**, a
+ * cor existe só como traço de 2.5 px, e o degrau mais claro da rampa
+ * simplesmente não tem corpo sobre um basemap claro. Preenchimento perdoa cor
+ * pálida; contorno não.
+ */
+const CLUSTER_STEPS = [2, 3, 4] as const;
 
 export interface LegendRow {
 	color: string;
@@ -337,11 +345,20 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 			source: SOURCE_POINTS,
 			filter: ['has', 'point_count'],
 			layout: hidden,
+			// Agrupamento = anel VAZADO com o número dentro. Ocorrência individual =
+			// ponto SÓLIDO pequeno. Antes as duas eram bolha cheia e só o tamanho
+			// separava, o que confundia — principalmente quando um agrupamento
+			// pequeno e uma ocorrência com mortes ficavam do mesmo tamanho.
+			//
+			// Vazado contra sólido é uma diferença de FORMA, que sobrevive ao
+			// daltonismo, ao zoom e à impressão em preto e branco; tamanho e cor
+			// sozinhos não sobrevivem a nenhum dos três.
 			paint: {
-				'circle-color': clusterColor(theme),
+				'circle-color': SURFACE[theme],
+				'circle-opacity': 0.92,
 				'circle-radius': clusterRadius(),
-				'circle-stroke-width': 1.5,
-				'circle-stroke-color': SURFACE[theme]
+				'circle-stroke-width': 2.5,
+				'circle-stroke-color': clusterColor(theme)
 			}
 		},
 		{
@@ -355,7 +372,13 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 12
 			},
-			paint: { 'text-color': SURFACE[theme] }
+			// Tinta, não superfície: o anel agora é vazado e o número fica sobre o
+			// fundo do mapa, não sobre a bolha cheia.
+			paint: {
+				'text-color': INK[theme],
+				'text-halo-color': SURFACE[theme],
+				'text-halo-width': 1.2
+			}
 		},
 		{
 			id: LAYER_POINTS,

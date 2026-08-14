@@ -217,3 +217,65 @@ Consome `lib/data/dataState.ts`, que já classifica `loading | stale | error |
 empty | ready`. Em `stale` ou `error`, sem lede.
 
 Critérios exatos em `docs/specs/01-lede/spec.md`.
+
+
+---
+
+## ADR-012 — Dock de filtros: `sticky`, não `fixed`; uma instância, não duas
+
+**Decisão.** Os controles de recorte vivem numa barra única que nasce **depois do
+mapa** e passa a acompanhar o leitor a partir dali (`position: sticky`).
+
+**Por que não `fixed`.** `fixed` tira a barra do fluxo e ela flutua já na
+primeira dobra, acima do lede e do mapa. Isso quebra o AC-1 da spec `00-shell`,
+que exige o achado antes do controle — uma página que abre com filtros é um
+console, e a ADR-001 decidiu não ser um. `sticky` preserva a ordem do documento
+**e** dá o comportamento pedido: quem chega lê o achado; quem está trabalhando
+nas figuras e na tabela tem o controle sempre à mão.
+
+**Armadilha registrada.** `sticky` só viaja dentro do **pai**. Envolver o dock
+numa `<div>` de espaçamento dá a ele um pai da altura dele mesmo, e ele rola para
+fora na primeira dobra sem erro nenhum. O dock tem que ser filho direto do
+`<main>`, e a margem mora nele.
+
+**Uma instância.** Antes os controles apareciam duas vezes (abaixo do mapa e
+acima da tabela). Duas vistas do mesmo estado funcionam, mas dobram o ruído e a
+área de erro.
+
+**Compacto por decisão.** O período fica sempre visível (é o mais trocado) e os
+outros quatro entram numa revelação, para a barra ocupar **uma linha**. Grudada
+no topo, uma barra de três linhas cobriria justamente o que se está lendo.
+
+**Exceção à ADR-003.** O dock tem sombra. A ADR-003 proíbe sombra como
+decoração; aqui ela é **função** — um elemento que flutua sobre o conteúdo
+precisa de elevação para não parecer quebrado. É a única sombra do projeto.
+
+---
+
+## ADR-013 — Tema do mapa separado do tema da página
+
+**Decisão.** O mapa tem preferência própria (`auto` | `light` | `dark`),
+persistida à parte. `auto` é o padrão e segue a página.
+
+**Contexto.** O basemap é **imagem**, não interface. Quem lê no escuro nem sempre
+quer o mapa escuro: o basemap claro tem mais contraste com os pontos e é o que
+redação usa para publicar. O inverso também vale — página clara com mapa escuro
+faz o campo de calor saltar. Amarrar os dois força uma escolha que não é a mesma
+pergunta.
+
+---
+
+## ADR-014 — Agrupamento é anel; ocorrência é ponto
+
+**Decisão.** Agrupamento = círculo **vazado** com o número dentro. Ocorrência
+individual = disco **sólido** pequeno.
+
+**Contexto.** As duas eram bolha cheia e só o tamanho separava — um agrupamento
+pequeno e uma ocorrência com mortes ficavam quase idênticos. Vazado contra
+sólido é diferença de **forma**, que sobrevive ao daltonismo, ao zoom e à
+impressão em preto e branco; tamanho e cor sozinhos não sobrevivem a nenhum dos
+três. A legenda repete a forma, não só a cor.
+
+**Efeito colateral registrado.** Como a cor do agrupamento virou traço de 2.5 px,
+os degraus da rampa subiram de `1 · 3 · 4` para `2 · 3 · 4`: preenchimento
+perdoa cor pálida, contorno não.

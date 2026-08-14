@@ -31,6 +31,17 @@ export const SURFACE = {
 	dark: '#1a1a19'
 } as const;
 
+/**
+ * Tinta principal, espelhada de `app.css`.
+ *
+ * Existe pelo mesmo motivo que `SURFACE`: o WebGL do MapLibre não lê CSS var,
+ * então quem pinta um rótulo dentro do mapa precisa do valor absoluto.
+ */
+export const INK = {
+	light: '#16150f',
+	dark: '#f7f7f4'
+} as const;
+
 // --- Sequential: magnitude ------------------------------------------------
 // ONE hue, light→dark, five discrete steps. Discrete (not continuous) on
 // purpose: the map legend, the temporal heatmap legend and the cells all read

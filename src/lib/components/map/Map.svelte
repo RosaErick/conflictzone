@@ -88,6 +88,9 @@
 		 */
 		focusNeighborhood?: { name: string } | null;
 		theme?: Mode;
+		/** Preferência de tema do mapa: `auto` segue a página. */
+		mapThemePref?: 'auto' | Mode;
+		onMapThemeChange?: (pref: 'auto' | Mode) => void;
 		onModeChange?: (mode: DisplayMode) => void;
 		onIncidentSelect?: (incident: Incident) => void;
 	}
@@ -103,6 +106,8 @@
 		focus = null,
 		focusNeighborhood = null,
 		theme = 'light',
+		mapThemePref = 'auto',
+		onMapThemeChange,
 		onModeChange,
 		onIncidentSelect
 	}: Props = $props();
@@ -560,6 +565,23 @@
 							{centroid.neighborhood} ({centroid.count})
 						</option>
 					{/each}
+				</select>
+			</label>
+
+			<!-- Tema DO MAPA, independente do da página. O basemap é imagem, não
+			     interface: quem lê no escuro nem sempre quer o mapa escuro, e o
+			     inverso também vale. `auto` é o padrão e mantém o comportamento
+			     antigo. -->
+			<label class="flex items-center gap-1.5 text-xs">
+				<span class="text-ink-muted">Tema do mapa</span>
+				<select
+					class="rounded-sm border border-rule bg-surface px-2 py-1 text-ink"
+					value={mapThemePref}
+					onchange={(e) => onMapThemeChange?.(e.currentTarget.value as 'auto' | Mode)}
+				>
+					<option value="auto">Igual à página</option>
+					<option value="light">Claro</option>
+					<option value="dark">Escuro</option>
 				</select>
 			</label>
 

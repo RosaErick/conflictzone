@@ -30,9 +30,44 @@
 	></span>
 {/snippet}
 
+<!-- A legenda repete a FORMA da marca, não só a cor: anel vazado para
+     agrupamento, disco sólido para ocorrência individual. Uma legenda que
+     mostra dois quadradinhos iguais para duas marcas diferentes é uma legenda
+     que mente — e era exatamente a confusão relatada. -->
+{#snippet ringSwatch(color: string)}
+	<span
+		class="inline-block size-3.5 shrink-0 rounded-full border-[2.5px]"
+		style:border-color={color}
+		style:background-color="transparent"
+		aria-hidden="true"
+	></span>
+{/snippet}
+
+{#snippet dotSwatch(color: string)}
+	<span
+		class="inline-block size-2.5 shrink-0 rounded-full"
+		style:background-color={color}
+		aria-hidden="true"
+	></span>
+{/snippet}
+
 {#snippet row(label: string, color: string, opacity = 1, dashed = false)}
 	<li class="flex items-center gap-1.5">
 		{@render swatch(color, opacity, dashed)}
+		<span>{label}</span>
+	</li>
+{/snippet}
+
+{#snippet ringRow(label: string, color: string)}
+	<li class="flex items-center gap-1.5">
+		{@render ringSwatch(color)}
+		<span>{label}</span>
+	</li>
+{/snippet}
+
+{#snippet dotRow(label: string, color: string)}
+	<li class="flex items-center gap-1.5">
+		{@render dotSwatch(color)}
 		<span>{label}</span>
 	</li>
 {/snippet}
@@ -58,18 +93,18 @@
 		</div>
 	{:else}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-			<span class="text-ink dark:text-ink-dark">Agrupamentos</span>
+			<span class="text-ink dark:text-ink-dark">Agrupamentos <span class="text-ink-faint">(anel)</span></span>
 			<ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#each clusterLegend(theme) as item (item.label)}
-					{@render row(item.label, item.color)}
+					{@render ringRow(item.label, item.color)}
 				{/each}
 			</ul>
 		</div>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-			<span class="text-ink dark:text-ink-dark">Ocorrência individual</span>
+			<span class="text-ink dark:text-ink-dark">Ocorrência individual <span class="text-ink-faint">(ponto)</span></span>
 			<ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#each severityLegend(theme) as item (item.label)}
-					{@render row(item.label, item.color)}
+					{@render dotRow(item.label, item.color)}
 				{/each}
 			</ul>
 		</div>
