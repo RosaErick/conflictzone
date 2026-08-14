@@ -49,9 +49,6 @@ export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
 
-/** Degraus da rampa usados por cada nível de agrupamento e de gravidade. */
-const CLUSTER_STEPS = [1, 2, 4] as const;
-
 export interface LegendRow {
 	color: string;
 	label: string;
@@ -59,16 +56,24 @@ export interface LegendRow {
 
 // --- Pontos e agrupamentos ------------------------------------------------
 
+/**
+ * Cor do agrupamento por quantidade.
+ *
+ * As mesmas três matizes da rampa térmica e da gravidade — como no React. Antes
+ * eram três degraus do laranja sequencial, e em bolha colorida "menos de 5" e
+ * "5 a 9" ficavam indistinguíveis: dois tons de laranja separados por um passo
+ * de luminância não se leem lado a lado num mapa.
+ */
 export function clusterColor(mode: Mode = 'light'): unknown[] {
-	const ramp = DENSITY_RAMP[mode];
+	const ramp = THERMAL[mode];
 	return [
 		'step',
 		['get', 'point_count'],
-		ramp[CLUSTER_STEPS[0]],
+		ramp[0],
 		CLUSTER_BREAKS[0],
-		ramp[CLUSTER_STEPS[1]],
+		ramp[1],
 		CLUSTER_BREAKS[1],
-		ramp[CLUSTER_STEPS[2]]
+		ramp[2]
 	];
 }
 
@@ -77,14 +82,11 @@ export function clusterRadius(): unknown[] {
 }
 
 export function clusterLegend(mode: Mode = 'light'): LegendRow[] {
-	const ramp = DENSITY_RAMP[mode];
+	const ramp = THERMAL[mode];
 	return [
-		{ color: ramp[CLUSTER_STEPS[0]], label: `Menos de ${CLUSTER_BREAKS[0]}` },
-		{
-			color: ramp[CLUSTER_STEPS[1]],
-			label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}`
-		},
-		{ color: ramp[CLUSTER_STEPS[2]], label: `${CLUSTER_BREAKS[1]} ou mais` }
+		{ color: ramp[0], label: `Menos de ${CLUSTER_BREAKS[0]}` },
+		{ color: ramp[1], label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}` },
+		{ color: ramp[2], label: `${CLUSTER_BREAKS[1]} ou mais` }
 	];
 }
 
@@ -158,8 +160,9 @@ export function heatmapWeight(): number {
 }
 
 export function heatmapIntensity(): unknown[] {
-	// Valores do React.
-	return ['interpolate', ['linear'], ['zoom'], 9, 1, 15, 3];
+	// Abaixo do React (1→3): com peso 1 por ocorrência o campo satura rápido e
+	// vira mancha sólida. Mais fraco, o gradiente volta a ter faixa de leitura.
+	return ['interpolate', ['linear'], ['zoom'], 9, 0.5, 15, 1.6];
 }
 
 /** Raio do React: 12 → 20 → 30 conforme o zoom. */
@@ -315,7 +318,7 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'heatmap-intensity': heatmapIntensity(),
 				'heatmap-color': heatmapColor(theme),
 				'heatmap-radius': heatmapRadius(),
-				'heatmap-opacity': 0.85
+				'heatmap-opacity': 0.65
 			}
 		},
 		{

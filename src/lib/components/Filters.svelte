@@ -157,8 +157,12 @@
 	{/if}
 </div>
 
+<!-- `w-full` (base 100%) empurra os chips para a própria linha. Este componente
+     tem duas raízes e a seção que o usa é um `flex flex-wrap`, então sem isso a
+     lista vira irmã de flex e senta ao LADO dos controles, desalinhada com o
+     resto da seção. -->
 {#if chips.length > 0}
-	<ul class="mt-3 flex flex-wrap gap-2">
+	<ul class="mt-1 flex w-full flex-wrap gap-2">
 		{#each chips as chip (chip.label)}
 			<li>
 				<button
