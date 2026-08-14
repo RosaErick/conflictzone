@@ -22,6 +22,7 @@
  * estar na matiz, não só no tamanho.
  */
 import {
+	ACCENT,
 	DENSITY_RAMP,
 	SEVERITY,
 	THERMAL,
@@ -51,6 +52,8 @@ export const LAYER_HOODS_FILL = 'neighborhoods-fill';
 export const LAYER_HOODS_LINE = 'neighborhoods-line';
 export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 export const LAYER_ANNOTATIONS = 'annotations-label';
+/** Anel de destaque em volta da ocorrência vinda da tabela. */
+export const LAYER_HIGHLIGHT = 'highlight-ring';
 
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
@@ -509,7 +512,7 @@ export interface LayerSpec {
 
 /** Quais camadas cada modo acende. */
 export const LAYERS_BY_MODE: Record<DisplayMode, string[]> = {
-	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS],
+	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS, LAYER_HIGHLIGHT],
 	heatmap: [LAYER_HEATMAP, LAYER_ANNOTATIONS],
 	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA]
 };
@@ -549,6 +552,23 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'line-width': 0.6,
 				'line-opacity': 0.5,
 				'line-dasharray': [2, 2]
+			}
+		},
+		{
+			// Destaque da ocorrência que veio da tabela: um anel no acento, por
+			// cima das marcas. Anel e não troca de cor — trocar a cor da marca
+			// mentiria sobre a gravidade dela, que é o que a cor significa.
+			id: LAYER_HIGHLIGHT,
+			type: 'circle',
+			source: SOURCE_POINTS,
+			// Nada casa com id vazio: a camada nasce sem nenhum ponto aceso.
+			filter: ['==', ['get', 'id'], ''],
+			layout: hidden,
+			paint: {
+				'circle-radius': 15,
+				'circle-color': 'rgba(0,0,0,0)',
+				'circle-stroke-width': 2.5,
+				'circle-stroke-color': ACCENT[theme]
 			}
 		},
 		{

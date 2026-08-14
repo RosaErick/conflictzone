@@ -61,6 +61,7 @@
 		mapLayers,
 		clusterIcons,
 		SOURCE_ANNOTATIONS,
+		LAYER_HIGHLIGHT,
 		toAnnotationsGeoJSON,
 		themePaint,
 		toHeatGeoJSON,
@@ -93,6 +94,8 @@
 		rangeEnd?: Date;
 		/** Pedido de foco de fora do mapa. Objeto novo = voa de novo (AC-12). */
 		focus?: FocusRequest | null;
+		/** Id da ocorrência a destacar com um anel (veio da tabela). */
+		highlightId?: string | null;
 		/**
 		 * Pedido de foco por NOME de bairro, vindo de fora (o gráfico de bairros).
 		 * O mapa é quem sabe os centroides, então quem chama manda só o nome.
@@ -125,6 +128,7 @@
 		rangeStart,
 		rangeEnd,
 		focus = null,
+		highlightId = null,
 		focusNeighborhood = null,
 		theme = 'light',
 		mapThemePref = 'auto',
@@ -471,6 +475,14 @@
 	$effect(() => {
 		if (!ready || !map) return;
 		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
+	});
+
+	// Anel de destaque: acende só a ocorrência pedida pela tabela.
+	$effect(() => {
+		if (!ready || !map) return;
+		if (map.getLayer(LAYER_HIGHLIGHT)) {
+			map.setFilter(LAYER_HIGHLIGHT, ['==', ['get', 'id'], highlightId ?? ''] as never);
+		}
 	});
 
 	// Anotação editorial: os bairros de topo, nomeados sobre o mapa.

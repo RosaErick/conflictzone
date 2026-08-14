@@ -30,7 +30,13 @@
 	} from '$lib/data/table';
 	import type { Incident } from '$lib/data/ui-types';
 
-	let { filters }: { filters: FilterState } = $props();
+	interface Props {
+		filters: FilterState;
+		/** Repassado à tabela: "ver no mapa" de uma linha. */
+		onFocusMap?: (incident: Incident) => void;
+	}
+
+	let { filters, onFocusMap }: Props = $props();
 
 	const baseParams = $derived(filtersToApiParams(filters));
 
@@ -88,6 +94,7 @@
 	{onSort}
 	{onPage}
 	{onPageSize}
+	{onFocusMap}
 	onSelect={(incident) => (selected = incident)}
 />
 

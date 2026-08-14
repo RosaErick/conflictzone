@@ -109,6 +109,20 @@ começo**, e custou tempo de quem confiou nele.
 discretos (a célula é chave de cache; contínua refetcharia a cada clique da
 roda do mouse).
 
+## Enriquecimento do mapa (feito)
+
+- [x] **Ícones por família de tipo** (ADR-015) — 5 famílias, cor por gravidade.
+- [x] **Anotação editorial** — os três bairros de topo nomeados sobre o mapa.
+- [x] **Legenda que filtra** — clicar numa gravidade acende/apaga no mapa.
+- [x] **Linha do tempo com auto-play** — o item que a ADR-010 tinha cortado "até
+  ter auto-play". Escopada só ao mapa.
+- [x] **Ligação tabela ↔ mapa** — "ver no mapa" numa linha leva a câmera até a
+  ocorrência e a destaca com um anel no acento. Anel, e não troca de cor da
+  marca: trocar a cor mentiria sobre a gravidade, que é o que a cor significa.
+- [x] **Seletor de basemap** (ADR-016) — Mínimo / Detalhado / OSM completo.
+- [x] **Lede rotativo** (ADR-017) — várias leituras do mesmo recorte, 4 s cada,
+  pausável no próprio texto, com dissolvência.
+
 ## Bloqueado
 
 - [ ] **Coroplético — asset de bairros.** Fonte confirmada real: data.rio / IPP,
@@ -122,6 +136,10 @@ roda do mouse).
   e degrada com mensagem visível quando ausente. **Decisão sua:** aceitar o risco
   de licença, pedir esclarecimento ao IPP, ou procurar outra fonte.
 - [ ] **Centroide de bairro pelo polígono** — depende do asset acima.
+- [ ] **Modo comparação com cortina** — dois períodos lado a lado com divisor
+  arrastável. Adiado por decisão: é o item mais caro do lote de enriquecimento
+  do mapa, e o lede já entrega a comparação em texto. **Gatilho:** demanda real
+  por comparar territórios, não só números.
 - [ ] **Export de imagem do mapa.** Exige `preserveDrawingBuffer: true`, que tem
   custo contínuo de performance. **Gatilho:** demanda real.
 - [ ] **Acessibilidade & i18n.** Strings PT-BR hardcoded. Adiado, como no React.

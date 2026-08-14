@@ -41,6 +41,12 @@
 	// novo (spec 02-map AC-12).
 	let focusNeighborhood = $state<{ name: string } | null>(null);
 
+	// "Ver no mapa" de uma linha da tabela: a câmera vai até a ocorrência e ela
+	// ganha um anel. Objeto novo a cada clique — pedir a mesma coordenada de
+	// novo é um pedido novo e tem que voar de novo (spec 02-map AC-12).
+	let focusPoint = $state<{ lng: number; lat: number } | null>(null);
+	let highlightId = $state<string | null>(null);
+
 	// Type options follow the selected period — see lib/query/filters.ts.
 	const filterOptions = createFilterOptionsQuery(() => ({
 		initialdate: params.initialdate,
@@ -102,6 +108,8 @@
 			mapStyle={mapTheme.style}
 			onMapStyleChange={(key) => mapTheme.setStyle(key)}
 			{focusNeighborhood}
+			focus={focusPoint}
+			{highlightId}
 		/>
 	</div>
 
@@ -159,7 +167,17 @@
 		<h2 class="eyebrow">Ocorrências</h2>
 
 		<div class="mt-5">
-			<TableSection filters={filters.value} />
+			<TableSection
+				filters={filters.value}
+				onFocusMap={(incident) => {
+					focusPoint = { lng: incident.longitude, lat: incident.latitude };
+					highlightId = incident.id;
+					document.getElementById('mapa')?.scrollIntoView({
+						behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+						block: 'start'
+					});
+				}}
+			/>
 		</div>
 	</section>
 

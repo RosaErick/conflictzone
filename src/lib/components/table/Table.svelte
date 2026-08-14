@@ -40,6 +40,13 @@
 		onPage: (page: number) => void;
 		onPageSize: (take: number) => void;
 		onSelect: (incident: Incident) => void;
+		/**
+		 * "Ver no mapa": leva a câmera até a ocorrência e a destaca. Separado do
+		 * `onSelect` de propósito — ver onde foi e ler o detalhe são duas
+		 * perguntas, e juntá-las num clique só obrigaria a fechar um modal para
+		 * enxergar o mapa.
+		 */
+		onFocusMap?: (incident: Incident) => void;
 	}
 
 	let {
@@ -52,7 +59,8 @@
 		onSort,
 		onPage,
 		onPageSize,
-		onSelect
+		onSelect,
+		onFocusMap
 	}: Props = $props();
 
 	const totalPages = $derived(pagination?.pages ?? 1);
@@ -162,7 +170,7 @@
 							Polícia
 						</th>
 						<th scope="col" class="px-2 py-2 text-right">
-							<span class="sr-only">Detalhe</span>
+							<span class="sr-only">Ações</span>
 						</th>
 					</tr>
 				</thead>
@@ -197,7 +205,33 @@
 									<span class="text-ink-faint">—</span>
 								{/if}
 							</td>
-							<td class="px-2 py-2 text-right">
+							<td class="px-2 py-2 text-right whitespace-nowrap">
+								{#if onFocusMap}
+									<button
+										type="button"
+										class="text-ink-faint hover:text-ink mr-3 cursor-pointer border-0 bg-transparent align-middle"
+										onclick={() => onFocusMap(incident)}
+										title="Ver no mapa"
+										aria-label={`Ver no mapa: ocorrência em ${incident.neighborhood}, ${incident.date} às ${incident.time}`}
+									>
+										<!-- Alfinete, não texto: a coluna já é estreita e o rótulo
+										     acessível carrega o significado. -->
+										<svg
+											width="14"
+											height="14"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+											<circle cx="12" cy="10" r="3" />
+										</svg>
+									</button>
+								{/if}
 								<button
 									type="button"
 									class="text-ink-faint hover:text-ink cursor-pointer border-0 bg-transparent text-xs underline underline-offset-2"
