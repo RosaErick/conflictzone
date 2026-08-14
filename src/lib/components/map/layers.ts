@@ -23,6 +23,7 @@
  */
 import {
 	ACCENT,
+	DIVERGING,
 	DENSITY_RAMP,
 	SEVERITY,
 	THERMAL,
@@ -34,14 +35,15 @@ import {
 import type { Incident } from '$lib/data/ui-types';
 import { FAMILIES, familyOf } from '$lib/data/occurrenceFamily';
 import { ICON_ID } from '$lib/viz/icons';
+ import type { CellDelta } from '$lib/data/comparison';
 import { STEP_PROPERTY, choroplethFillColor, choroplethFillOpacity } from '$lib/map/choropleth';
 import type { DisplayMode } from './mapState';
 
 export const SOURCE_POINTS = 'incidents';
 /** Pontos crus, sem cluster, só para o campo de calor. */
 export const SOURCE_HEAT = 'incidents-heat';
-/** Mesmo formato do `SOURCE_HEAT`, mas do período ANTERIOR — modo comparar. */
-export const SOURCE_HEAT_PREV = 'incidents-heat-prev';
+/** Células com a diferença entre dois períodos — modo comparar. */
+export const SOURCE_DIFF = 'period-diff';
 export const SOURCE_HOODS = 'neighborhoods';
 /** Rótulos editoriais dos bairros de topo, desenhados sobre o mapa. */
 export const SOURCE_ANNOTATIONS = 'annotations';
@@ -56,8 +58,7 @@ export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 export const LAYER_ANNOTATIONS = 'annotations-label';
 /** Anel de destaque em volta da ocorrência vinda da tabela. */
 export const LAYER_HIGHLIGHT = 'highlight-ring';
-export const LAYER_COMPARE_PREV = 'compare-prev';
-export const LAYER_COMPARE_CURR = 'compare-curr';
+export const LAYER_DIFF = 'period-diff-cells';
 
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
@@ -487,6 +488,23 @@ export function toAnnotationsGeoJSON(
 	return { type: 'FeatureCollection' as const, features };
 }
 
+/** As células de diferença como GeoJSON — `bucket` e `delta` viram propriedade. */
+export function toDiffGeoJSON(cells: readonly CellDelta[]) {
+	return {
+		type: 'FeatureCollection' as const,
+		features: cells.map((cell) => ({
+			type: 'Feature' as const,
+			properties: {
+				bucket: cell.bucket,
+				delta: cell.delta,
+				before: cell.before,
+				after: cell.after
+			},
+			geometry: { type: 'Point' as const, coordinates: [cell.lng, cell.lat] }
+		}))
+	};
+}
+
 export function toHeatGeoJSON(incidents: readonly Incident[]) {
 	return {
 		type: 'FeatureCollection' as const,
@@ -522,7 +540,7 @@ export const LAYERS_BY_MODE: Record<DisplayMode, string[]> = {
 	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS, LAYER_HIGHLIGHT],
 	heatmap: [LAYER_HEATMAP, LAYER_ANNOTATIONS],
 	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA],
-	comparar: [LAYER_COMPARE_PREV, LAYER_COMPARE_CURR]
+	comparar: [LAYER_DIFF]
 };
 
 /** Ordem importa: o coroplético é fundo, não marca — entra primeiro. */
@@ -602,46 +620,50 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 			}
 		},
 		{
-			// --- Cortina de comparação (ADR-018) ---------------------------------
+			// --- Mapa de diferença entre períodos (ADR-018) ----------------------
 			//
-			// Dois campos de calor do MESMO indicador, em períodos diferentes,
-			// separados por um meridiano móvel. Esquerda = período anterior,
-			// direita = período atual: a leitura esquerda→direita é passado→presente.
+			// Cada célula da grade vira um círculo: a COR diz a direção e a
+			// intensidade da mudança (rampa divergente, azul→cinza→vermelho), e o
+			// RAIO diz o tamanho absoluto do movimento. Duas codificações da mesma
+			// grandeza de propósito — cor sozinha some numa célula pequena, raio
+			// sozinho não diz para que lado foi.
 			//
-			// **A rampa é a MESMA nos dois lados**, de propósito. São a mesma
-			// medida; dar cores diferentes a cada lado transformaria comparação de
-			// intensidade em comparação de matiz, que o olho não faz. Quem separa
-			// os lados é o divisor e o rótulo, não a cor.
-			//
-			// O corte é por `lng` porque em Web Mercator um meridiano é uma linha
-			// VERTICAL na tela — então filtrar por longitude dá exatamente a cortina
-			// vertical que o leitor arrasta, sem precisar de um segundo mapa
-			// empilhado (que custaria um segundo contexto WebGL).
-			id: LAYER_COMPARE_PREV,
-			type: 'heatmap',
-			source: SOURCE_HEAT_PREV,
-			filter: ['<', ['get', 'lng'], 180],
+			// Substituiu a cortina arrastável: aquela mostrava um período de cada
+			// lado do divisor e obrigava o leitor a comparar de memória. Esta diz
+			// onde piorou e onde melhorou, direto.
+			id: LAYER_DIFF,
+			type: 'circle',
+			source: SOURCE_DIFF,
+			// Célula estável não é desenhada: um mapa coberto de cinza esconde as
+			// poucas células que de fato mudaram.
+			filter: ['!=', ['get', 'bucket'], 0],
 			layout: hidden,
 			paint: {
-				'heatmap-weight': heatmapWeight(),
-				'heatmap-intensity': heatmapIntensity(),
-				'heatmap-color': heatmapColor(theme),
-				'heatmap-radius': heatmapRadius(),
-				'heatmap-opacity': 0.65
-			}
-		},
-		{
-			id: LAYER_COMPARE_CURR,
-			type: 'heatmap',
-			source: SOURCE_HEAT,
-			filter: ['>=', ['get', 'lng'], -180],
-			layout: hidden,
-			paint: {
-				'heatmap-weight': heatmapWeight(),
-				'heatmap-intensity': heatmapIntensity(),
-				'heatmap-color': heatmapColor(theme),
-				'heatmap-radius': heatmapRadius(),
-				'heatmap-opacity': 0.65
+				'circle-color': [
+					'match',
+					['get', 'bucket'],
+					-2,
+					DIVERGING[theme][0],
+					-1,
+					DIVERGING[theme][1],
+					1,
+					DIVERGING[theme][3],
+					2,
+					DIVERGING[theme][4],
+					DIVERGING[theme][2]
+				],
+				'circle-radius': [
+					'interpolate',
+					['linear'],
+					['abs', ['get', 'delta']],
+					0,
+					4,
+					10,
+					16
+				],
+				'circle-opacity': 0.85,
+				'circle-stroke-width': 1,
+				'circle-stroke-color': SURFACE[theme]
 			}
 		},
 		{

@@ -120,9 +120,11 @@ roda do mouse).
   ocorrência e a destaca com um anel no acento. Anel, e não troca de cor da
   marca: trocar a cor mentiria sobre a gravidade, que é o que a cor significa.
 - [x] **Seletor de basemap** (ADR-016) — Mínimo / Detalhado / OSM completo.
-- [x] **Cortina de comparação** (ADR-018) — período anterior à esquerda, atual à
-  direita, divisor arrastável e operável por teclado. Um mapa só, cortado por
-  meridiano, em vez das duas instâncias empilhadas da implementação clássica.
+- [x] **Mapa de diferença entre períodos** (ADR-018) — dois períodos escolhidos
+  pelo leitor, e o mapa mostra onde subiu e onde caiu, com rampa divergente e
+  frase de resumo. **Substituiu a cortina arrastável**, que foi construída,
+  testada e descartada: ela obrigava a comparar de memória, não trazia número, e
+  travava os períodos. Ver a ADR para o registro do que deu errado.
 - [x] **Lede rotativo** (ADR-017) — várias leituras do mesmo recorte, 4 s cada,
   pausável no próprio texto, com dissolvência.
 

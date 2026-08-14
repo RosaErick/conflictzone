@@ -140,18 +140,9 @@
 			</ul>
 		</div>
 	{:else if mode === 'comparar'}
-		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-			<span class="text-ink dark:text-ink-dark">Densidade nos dois períodos</span>
-			<ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
-				{#each densityLegendRows(theme) as item (item.label)}
-					{@render row(item.label, item.color)}
-				{/each}
-			</ul>
-		</div>
-		<p class="text-ink-faint">
-			A mesma escala nos dois lados — é o que permite comparar intensidade. Arraste
-			o divisor, ou use as setas do teclado com ele em foco.
-		</p>
+		<!-- A legenda da comparação vive no `ComparePanel`, junto dos seletores de
+		     período e da frase de resumo: separar a escala do número que ela
+		     explica só faria o leitor procurar. -->
 	{:else if mode === 'coropletico'}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
 			<span class="text-ink dark:text-ink-dark">Ocorrências por bairro</span>

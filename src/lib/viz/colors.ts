@@ -135,6 +135,36 @@ export function severityLegend(mode: Mode = 'light') {
 	];
 }
 
+// --- Diverging: polarity (o mapa de diferença entre períodos) --------------
+// Duas matizes + cinza neutro no meio, com croma crescendo do centro para as
+// pontas. Azul = caiu, vermelho = subiu, cinza = estável.
+//
+// Verificado por script (não no olho):
+//   meio neutro — croma 0.005 nos dois modos
+//   croma monótono do centro para as pontas — PASS nos dois braços
+//   pontas distinguíveis — CVD ΔE 21.1 claro / 18.0 escuro, normal 28.7 / 24.7
+//
+// ⚠️ Rodar o validador CATEGÓRICO nesta rampa vai falhar por construção (ela
+// atravessa a banda de lightness de propósito). A porta de uma divergente é
+// neutralidade do meio + monotonicidade por braço, não separação adjacente.
+export const DIVERGING = {
+	light: ['#2166ac', '#83aed4', '#f0efeb', '#e08a76', '#b2182b'],
+	dark: ['#5a9bd4', '#3a6d99', '#3a3a37', '#a8503f', '#e0685a']
+} as const;
+
+/** Cor de um balde de -2 a +2. O índice 2 é o centro neutro. */
+export function divergingColor(bucket: number, mode: Mode = 'light'): string {
+	const ramp = DIVERGING[mode];
+	const index = Math.min(4, Math.max(0, bucket + 2));
+	return ramp[index];
+}
+
+/** Legenda da divergente — os mesmos cinco degraus que o mapa pinta. */
+export function divergingLegend(mode: Mode = 'light') {
+	const labels = ['Caiu muito', 'Caiu', 'Estável', 'Subiu', 'Subiu muito'];
+	return DIVERGING[mode].map((color, i) => ({ color, label: labels[i] }));
+}
+
 // --- Categorical: identity ------------------------------------------------
 // Fixed slot order, assigned by entity and NEVER by rank — a filter that drops
 // a series must not repaint the survivors. Three slots is the whole budget: the

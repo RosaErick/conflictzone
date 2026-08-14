@@ -370,51 +370,53 @@ rotação nem botão — controle que não faz nada é pior que nenhum.
 
 ---
 
-## ADR-018 — Cortina de comparação: um mapa só, cortado por meridiano
+## ADR-018 — Comparação é mapa de DIFERENÇA, não cortina
 
-**Decisão.** Um quarto modo (`comparar`) mostra o campo de calor do **período
-anterior** à esquerda e o do **período atual** à direita, separados por um
-divisor vertical arrastável.
+**Decisão.** O modo `comparar` mostra **o que mudou** entre dois períodos
+escolhidos pelo leitor: célula que subiu em vermelho, que caiu em azul, estável
+não é desenhada. Mais uma frase de resumo com os números.
 
-### Um mapa, não dois
+### A cortina foi construída, testada e descartada
 
-A implementação clássica de cortina (mapbox-gl-compare e afins) empilha **duas
-instâncias de mapa** e recorta a de cima com `clip-path`. Funciona, e custa um
-segundo contexto WebGL, um segundo conjunto de fontes e camadas, e sincronia de
-câmera entre os dois.
+A primeira versão era um divisor arrastável, com o período A à esquerda e o B à
+direita, cortado por meridiano. Funcionava — e não comunicava. Três defeitos, e
+o primeiro é de fundo:
 
-Aqui não precisa. Em Web Mercator, **um meridiano é uma linha vertical na
-tela** — então a posição do divisor converte para uma longitude, e as duas
-camadas são filtradas por ela:
+1. **Comparar de memória.** Com o corte por meridiano, você via o período A só
+   no oeste e o B só no leste. Para saber o que mudou num bairro era preciso
+   arrastar a linha por cima dele e lembrar o que se viu um segundo antes. Isso
+   é teste de memória, não comparação.
+2. **Nenhum número.** Dois campos de calor sem contagem não deixam ninguém
+   afirmar qual período foi pior.
+3. **Períodos fixos.** Travada em "o anterior de mesma duração" — atende um caso
+   e nega todos os outros (julho contra julho do ano passado, este ano contra o
+   passado, um mês de operação contra o seguinte).
 
-```
-esquerda: ['<',  ['get','lng'], meridiano]   ← período anterior
-direita:  ['>=', ['get','lng'], meridiano]   ← período atual
-```
+O mapa de diferença responde direto: **onde piorou, onde melhorou**. É o mesmo
+movimento do lede — afirmar em vez de exigir dedução. E os dois períodos passam
+a ser escolhidos, com atalhos para os recortes que de fato se pedem.
 
-Uma instância, um contexto WebGL, nenhuma sincronia. O preço é uma propriedade
-a mais no GeoJSON (`lng`), porque expressão de filtro do MapLibre não alcança a
-geometria da feature.
+### Aqui a grade é a unidade, e não um artefato
 
-O divisor é posição de **tela**, então o meridiano é recalculado no `move` e no
-`zoom`: a linha fica parada e o mapa desliza por baixo dela.
+Alimentar o `heatmap` com a grade agregada produzia reticulado, porque a camada
+já faz a própria estimativa de densidade e o dado saía binado duas vezes
+(ver a nota em `layers.ts`). Na diferença a grade **é** a análise: diferença só
+existe entre baldes comparáveis, e a mesma célula nos dois períodos é
+exatamente isso. Os dois períodos são pedidos com o **mesmo `cell`** — sem isso
+as células não casam e a comparação é lixo.
 
-### A rampa é a mesma nos dois lados
+### Rampa divergente, verificada por script
 
-Deliberado, e é o ponto que faz a feature funcionar. São a **mesma medida** em
-dois recortes de tempo; dar cores diferentes a cada lado transformaria
-comparação de **intensidade** em comparação de **matiz**, que o olho não faz.
-Quem separa os lados é o divisor e o rótulo — nunca a cor.
+Duas matizes + cinza neutro no meio, croma crescendo do centro para as pontas.
+Medido: meio com croma 0.005 nos dois modos, monotonicidade de croma PASS nos
+dois braços, pontas com CVD ΔE 21.1 (claro) e 18.0 (escuro).
 
-### Teclado não é opcional
+⚠️ Rodar o validador **categórico** nesta rampa falha por construção — ela
+atravessa a banda de lightness de propósito. A porta de uma divergente é
+neutralidade do meio e monotonicidade por braço, não separação adjacente.
 
-Uma cortina só de arrastar exclui quem não usa mouse. O divisor é um
-`role="slider"` de verdade: setas movem 2%, `Page` move 10%, `Home`/`End` vão
-aos extremos, e o `aria-valuetext` diz a proporção em palavras — "42% do mapa
-mostrando Período anterior" —, porque "0.42" não significa nada para quem ouve.
-O alvo de toque tem 32 px de largura mesmo com a linha de 1 px.
+**Cor e raio codificam a mesma grandeza**, deliberadamente: cor sozinha some
+numa célula pequena; raio sozinho não diz para que lado foi.
 
-### Quando não há o que comparar
-
-Recorte sem início ou sem fim não tem período anterior. Nesse caso a cortina não
-aparece e o mapa diz o porquê, em vez de mostrar um divisor que não separa nada.
+**Célula estável não é desenhada.** Um mapa coberto de cinza esconde as poucas
+células que de fato mudaram — e é justamente nelas que está a notícia.

@@ -44,11 +44,12 @@
 	import { familyIcons } from '$lib/viz/icons';
 	import { MAP_STYLES, type MapStyleKey } from '$lib/state/mapTheme.svelte';
 	import { createByNeighborhoodQuery, createMapPointsQuery } from '$lib/query/occurrences';
-	import { previousPeriodParams } from '$lib/data/filters';
+	import { compareGrids, summarize } from '$lib/data/comparison';
 
 	import Legend from './Legend.svelte';
 	import Timeline from './Timeline.svelte';
-	import Curtain from './Curtain.svelte';
+	import ComparePanel from './ComparePanel.svelte';
+
 	import PopupCard from './Popup.svelte';
 	import {
 		LAYERS_BY_MODE,
@@ -64,9 +65,8 @@
 		clusterIcons,
 		SOURCE_ANNOTATIONS,
 		LAYER_HIGHLIGHT,
-		LAYER_COMPARE_PREV,
-		LAYER_COMPARE_CURR,
-		SOURCE_HEAT_PREV,
+		SOURCE_DIFF,
+		toDiffGeoJSON,
 		toAnnotationsGeoJSON,
 		themePaint,
 		toHeatGeoJSON,
@@ -101,6 +101,14 @@
 		focus?: FocusRequest | null;
 		/** Id da ocorrência a destacar com um anel (veio da tabela). */
 		highlightId?: string | null;
+		/** Período A da comparação (o "antes"). `null` = não escolhido. */
+		compareA?: { initialdate: string; finaldate: string } | null;
+		/** Período B da comparação (o "depois"). */
+		compareB?: { initialdate: string; finaldate: string } | null;
+		onCompareChange?: (
+			a: { initialdate: string; finaldate: string } | null,
+			b: { initialdate: string; finaldate: string } | null
+		) => void;
 		/**
 		 * Pedido de foco por NOME de bairro, vindo de fora (o gráfico de bairros).
 		 * O mapa é quem sabe os centroides, então quem chama manda só o nome.
@@ -134,6 +142,9 @@
 		rangeEnd,
 		focus = null,
 		highlightId = null,
+		compareA = null,
+		compareB = null,
+		onCompareChange,
 		focusNeighborhood = null,
 		theme = 'light',
 		mapThemePref = 'auto',
@@ -167,8 +178,7 @@
 	 */
 	let timeWindow = $state<{ initialdate: string; finaldate: string } | null>(null);
 
-	/** Posição do divisor da cortina, 0–1 da largura do mapa (modo comparar). */
-	let curtain = $state(0.5);
+
 
 	/**
 	 * Gravidades acesas na legenda. Conjunto cheio = tudo visível, que é o
@@ -193,20 +203,29 @@
 	const points = createMapPointsQuery(() => mapParams);
 
 	/**
-	 * Período imediatamente anterior, de mesma duração — o mesmo que o lede usa
-	 * para dizer "X% acima do período anterior". Só busca no modo comparar.
+	 * Modo comparar: DUAS densidades, uma por período, pedidas com o **mesmo
+	 * `cell`** — senão as células não casam e a diferença é lixo.
+	 *
+	 * Os períodos vêm de fora (`compareA`/`compareB`), não são deduzidos: o
+	 * leitor escolhe os dois. A versão anterior travava em "o anterior de mesma
+	 * duração", que atende um caso e nega todos os outros.
 	 */
-	const prevParams = $derived(previousPeriodParams(mapParams));
-	const prevPoints = createMapPointsQuery(
-		() => prevParams ?? mapParams,
-		() => displayMode === 'comparar' && prevParams !== null
+	const compareCell = $derived(cellForZoom(zoom));
+	const densityA = createDensityQuery(
+		() => ({ ...params, ...(compareA ?? {}), cell: compareCell }),
+		() => displayMode === 'comparar' && compareA !== null
 	);
-	const prevIncidents = $derived(transformOccurrences(prevPoints.data?.data ?? []));
-	// Sem bbox, de propósito: a densidade é da cidade inteira (AC-1, AC-2).
-	const density = createDensityQuery(
-		() => ({ ...mapParams, cell: cellForZoom(zoom) }),
-		() => displayMode === 'heatmap'
+	const densityB = createDensityQuery(
+		() => ({ ...params, ...(compareB ?? {}), cell: compareCell }),
+		() => displayMode === 'comparar' && compareB !== null
 	);
+
+	const diffCells = $derived(
+		compareGrids(densityA.data?.features, densityB.data?.features)
+	);
+	const diffSummary = $derived(summarize(diffCells));
+
+
 	// Sem gate de modo: a anotação editorial dos bairros de topo usa este
 	// agregado em TODO modo, não só no coroplético.
 	const hoods = createByNeighborhoodQuery(() => params);
@@ -373,10 +392,7 @@
 						persistMapState(displayMode, { center: [center.lng, center.lat], zoom });
 					}, VIEWPORT_DEBOUNCE_MS);
 				};
-				// A cortina é uma posição de TELA; mover ou aproximar muda qual
-			// meridiano está sob ela.
-			instance.on('move', () => applyCurtain(instance));
-			instance.on('moveend', persist);
+				instance.on('moveend', persist);
 				instance.on('zoomend', persist);
 			} catch (cause) {
 				console.error('Falha ao carregar o mapa:', cause);
@@ -426,9 +442,9 @@
 			data: toHeatGeoJSON(incidents)
 		});
 
-		instance.addSource(SOURCE_HEAT_PREV, {
+		instance.addSource(SOURCE_DIFF, {
 			type: 'geojson',
-			data: toHeatGeoJSON(prevIncidents)
+			data: toDiffGeoJSON(diffCells)
 		});
 
 		instance.addSource(SOURCE_ANNOTATIONS, {
@@ -504,36 +520,10 @@
 		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
 	});
 
-	// Campo de calor do período anterior (modo comparar).
+	// Células de diferença (modo comparar).
 	$effect(() => {
 		if (!ready) return;
-		setData(SOURCE_HEAT_PREV, toHeatGeoJSON(prevIncidents));
-	});
-
-	/**
-	 * A cortina: converte a posição do divisor (0–1 da tela) para uma LONGITUDE e
-	 * filtra as duas camadas por ela.
-	 *
-	 * Em Web Mercator um meridiano é uma linha vertical na tela, então cortar por
-	 * longitude dá exatamente a cortina vertical que o leitor arrasta — sem um
-	 * segundo mapa empilhado, que custaria outro contexto WebGL.
-	 *
-	 * Recalcula também em `move`/`zoom`: o divisor fica parado na tela, e é o
-	 * meridiano que tem que acompanhar o mapa por baixo dele.
-	 */
-	function applyCurtain(instance: MapLibreMap) {
-		if (!instance.getLayer(LAYER_COMPARE_PREV)) return;
-		const width = instance.getCanvas().clientWidth;
-		const lng = instance.unproject([width * curtain, 0]).lng;
-		instance.setFilter(LAYER_COMPARE_PREV, ['<', ['get', 'lng'], lng] as never);
-		instance.setFilter(LAYER_COMPARE_CURR, ['>=', ['get', 'lng'], lng] as never);
-	}
-
-	$effect(() => {
-		curtain;
-		displayMode;
-		if (!ready || !map) return;
-		applyCurtain(map);
+		setData(SOURCE_DIFF, toDiffGeoJSON(diffCells));
 	});
 
 	// Anel de destaque: acende só a ocorrência pedida pela tabela.
@@ -647,6 +637,7 @@
 				// dado enquanto os efeitos acima não reagem.
 				setData(SOURCE_POINTS, toPointsGeoJSON(incidents));
 				setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
+				setData(SOURCE_DIFF, toDiffGeoJSON(diffCells));
 				setData(SOURCE_ANNOTATIONS, toAnnotationsGeoJSON(hoodRows, centroids));
 				if (choropleth) setData(SOURCE_HOODS, choropleth.data);
 				const shown = new Set(LAYERS_BY_MODE[displayMode]);
@@ -782,24 +773,6 @@
 		     the whole cascade fight. -->
 		<div bind:this={container} class="h-full w-full"></div>
 
-		{#if displayMode === 'comparar' && ready && !error}
-			{#if prevParams}
-				<Curtain
-					position={curtain}
-					onPositionChange={(value) => (curtain = value)}
-					leftLabel="Período anterior"
-					rightLabel="Período atual"
-				/>
-			{:else}
-				<!-- Sem período anterior comparável, a cortina não tem o que comparar.
-				     Dizer isso é melhor que mostrar um divisor que não separa nada. -->
-				<p
-					class="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-sm bg-surface/90 px-3 py-1.5 text-xs text-ink-muted"
-				>
-					Escolha um período com início e fim para comparar com o anterior.
-				</p>
-			{/if}
-		{/if}
 
 		{#if !ready && !error}
 			<p
@@ -824,6 +797,17 @@
 		<p role="status" class="mt-2 text-xs text-ink-muted dark:text-ink-muted-dark">
 			{hoodsError}
 		</p>
+	{/if}
+
+	{#if displayMode === 'comparar'}
+		<ComparePanel
+			a={compareA}
+			b={compareB}
+			onChange={(a, b) => onCompareChange?.(a, b)}
+			summary={compareA && compareB ? diffSummary : null}
+			loading={densityA.isLoading || densityB.isLoading}
+			{theme}
+		/>
 	{/if}
 
 	{#if rangeStart && rangeEnd}

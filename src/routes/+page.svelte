@@ -47,6 +47,11 @@
 	let focusPoint = $state<{ lng: number; lat: number } | null>(null);
 	let highlightId = $state<string | null>(null);
 
+	// Os dois períodos da comparação. Vivem na rota porque são recorte, não
+	// estado interno do mapa — e um dia viram deep-link como os filtros.
+	let compareA = $state<{ initialdate: string; finaldate: string } | null>(null);
+	let compareB = $state<{ initialdate: string; finaldate: string } | null>(null);
+
 	// Type options follow the selected period — see lib/query/filters.ts.
 	const filterOptions = createFilterOptionsQuery(() => ({
 		initialdate: params.initialdate,
@@ -110,6 +115,12 @@
 			{focusNeighborhood}
 			focus={focusPoint}
 			{highlightId}
+			{compareA}
+			{compareB}
+			onCompareChange={(a, b) => {
+				compareA = a;
+				compareB = b;
+			}}
 		/>
 	</div>
 
