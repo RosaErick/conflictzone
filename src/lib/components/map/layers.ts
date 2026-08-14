@@ -49,6 +49,9 @@ export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
 
+/** Degraus da rampa usados pelos três níveis de agrupamento — bem separados. */
+const CLUSTER_STEPS = [1, 3, 4] as const;
+
 export interface LegendRow {
 	color: string;
 	label: string;
@@ -59,21 +62,28 @@ export interface LegendRow {
 /**
  * Cor do agrupamento por quantidade.
  *
- * As mesmas três matizes da rampa térmica e da gravidade — como no React. Antes
- * eram três degraus do laranja sequencial, e em bolha colorida "menos de 5" e
- * "5 a 9" ficavam indistinguíveis: dois tons de laranja separados por um passo
- * de luminância não se leem lado a lado num mapa.
+ * Rampa sequencial de matiz única, em degraus BEM separados (1 · 3 · 4) — e não
+ * as matizes da gravidade. Isso corrige duas coisas de uma vez:
+ *
+ * 1. Com degraus vizinhos (1 · 2 · 4), "menos de 5" e "5 a 9" eram dois tons de
+ *    laranja separados só por luminância, indistinguíveis lado a lado.
+ * 2. Com as matizes térmicas, o agrupamento "10 ou mais" caía no MESMO vermelho
+ *    da ocorrência "com mortes" — duas leituras diferentes na mesma cor.
+ *
+ * Agrupamento é **magnitude** (quantas ocorrências a bolha junta); gravidade é
+ * **estado**. Funções diferentes pedem paletas diferentes: laranja sequencial
+ * para a contagem, ciano/âmbar/vermelho para o estado.
  */
 export function clusterColor(mode: Mode = 'light'): unknown[] {
-	const ramp = THERMAL[mode];
+	const ramp = DENSITY_RAMP[mode];
 	return [
 		'step',
 		['get', 'point_count'],
-		ramp[0],
+		ramp[CLUSTER_STEPS[0]],
 		CLUSTER_BREAKS[0],
-		ramp[1],
+		ramp[CLUSTER_STEPS[1]],
 		CLUSTER_BREAKS[1],
-		ramp[2]
+		ramp[CLUSTER_STEPS[2]]
 	];
 }
 
@@ -82,11 +92,11 @@ export function clusterRadius(): unknown[] {
 }
 
 export function clusterLegend(mode: Mode = 'light'): LegendRow[] {
-	const ramp = THERMAL[mode];
+	const ramp = DENSITY_RAMP[mode];
 	return [
-		{ color: ramp[0], label: `Menos de ${CLUSTER_BREAKS[0]}` },
-		{ color: ramp[1], label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}` },
-		{ color: ramp[2], label: `${CLUSTER_BREAKS[1]} ou mais` }
+		{ color: ramp[CLUSTER_STEPS[0]], label: `Menos de ${CLUSTER_BREAKS[0]}` },
+		{ color: ramp[CLUSTER_STEPS[1]], label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}` },
+		{ color: ramp[CLUSTER_STEPS[2]], label: `${CLUSTER_BREAKS[1]} ou mais` }
 	];
 }
 

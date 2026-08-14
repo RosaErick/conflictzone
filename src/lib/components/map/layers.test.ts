@@ -58,7 +58,7 @@ describe('agrupamentos', () => {
 		const color = clusterColor('light');
 		for (const row of clusterLegend('light')) {
 			expect(color).toContain(row.color);
-			expect(THERMAL.light).toContain(row.color);
+			expect(DENSITY_RAMP.light).toContain(row.color);
 		}
 	});
 
@@ -66,7 +66,7 @@ describe('agrupamentos', () => {
 		const color = clusterColor('dark');
 		for (const row of clusterLegend('dark')) {
 			expect(color).toContain(row.color);
-			expect(THERMAL.dark).toContain(row.color);
+			expect(DENSITY_RAMP.dark).toContain(row.color);
 		}
 	});
 });

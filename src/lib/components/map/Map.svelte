@@ -568,7 +568,7 @@
 		</div>
 	</div>
 
-	<div class="relative mt-3 h-[34rem] border border-rule lg:h-[40rem]">
+	<div class="relative mt-3 h-[30rem] border border-rule lg:h-[34rem]">
 		<!-- `h-full w-full`, NOT `absolute inset-0`.
 		     MapLibre stamps `.maplibregl-map` on this element, and its stylesheet
 		     ships with no `@layer` at all. Unlayered CSS beats layered CSS, and

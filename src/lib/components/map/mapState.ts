@@ -27,9 +27,16 @@ export type DisplayMode = MapMode;
 export const DISPLAY_MODES = MAP_MODES;
 export const DEFAULT_MODE: DisplayMode = 'pontos';
 
-/** Rio, e só o Rio (ADR-008). */
-export const RIO_CENTER: [number, number] = [-43.1729, -22.9068];
-export const RIO_ZOOM = 9;
+/**
+ * Rio, e só o Rio (ADR-008).
+ *
+ * O centro NÃO é o centro geográfico do município (-43.17): partindo dali, o
+ * enquadramento gasta metade da tela com o Atlântico e com o fundo da baía, que
+ * não têm ocorrência nenhuma. Deslocado para oeste e um pouco ao norte, o
+ * retângulo cobre a Zona Oeste, a Baixada e o centro — onde o dado de fato está.
+ */
+export const RIO_CENTER: [number, number] = [-43.42, -22.88];
+export const RIO_ZOOM = 9.4;
 
 const MODE_KEY = 'cz.map.mode.v1';
 
