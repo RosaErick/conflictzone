@@ -41,9 +41,12 @@
 	import type { Mode } from '$lib/viz/colors';
 	import { applyChoroplethCounts, type GeoJsonLike } from '$lib/map/choropleth';
 	import { cellForZoom, createDensityQuery } from '$lib/query/density';
+	import { familyIcons } from '$lib/viz/icons';
+	import { MAP_STYLES, type MapStyleKey } from '$lib/state/mapTheme.svelte';
 	import { createByNeighborhoodQuery, createMapPointsQuery } from '$lib/query/occurrences';
 
 	import Legend from './Legend.svelte';
+	import Timeline from './Timeline.svelte';
 	import PopupCard from './Popup.svelte';
 	import {
 		LAYERS_BY_MODE,
@@ -52,9 +55,13 @@
 		SOURCE_HEAT,
 		SOURCE_HOODS,
 		SOURCE_POINTS,
+		filterBySeverity,
+		SEVERITIES,
+		type Severity,
 		mapLayers,
 		clusterIcons,
-		severityIcons,
+		SOURCE_ANNOTATIONS,
+		toAnnotationsGeoJSON,
 		themePaint,
 		toHeatGeoJSON,
 		toPointsGeoJSON
@@ -81,6 +88,9 @@
 		urlMode?: string | null;
 		/** Viewport vinda da URL, quando existir. */
 		urlViewport?: Viewport | null;
+		/** Recorte da página, para a linha do tempo saber que meses percorrer. */
+		rangeStart?: Date;
+		rangeEnd?: Date;
 		/** Pedido de foco de fora do mapa. Objeto novo = voa de novo (AC-12). */
 		focus?: FocusRequest | null;
 		/**
@@ -93,6 +103,13 @@
 		/** Preferência de tema do mapa: `auto` segue a página. */
 		mapThemePref?: 'auto' | Mode;
 		onMapThemeChange?: (pref: 'auto' | Mode) => void;
+		/**
+		 * URL do basemap, já resolvida (estilo escolhido + modo efetivo). Todos os
+		 * estilos são keyless do OpenFreeMap — custo R$0 é lei (ADR-005).
+		 */
+		styleUrl: string;
+		mapStyle?: MapStyleKey;
+		onMapStyleChange?: (key: MapStyleKey) => void;
 		onModeChange?: (mode: DisplayMode) => void;
 		onIncidentSelect?: (incident: Incident) => void;
 	}
@@ -105,23 +122,20 @@
 		params = NO_PARAMS,
 		urlMode = null,
 		urlViewport = null,
+		rangeStart,
+		rangeEnd,
 		focus = null,
 		focusNeighborhood = null,
 		theme = 'light',
 		mapThemePref = 'auto',
 		onMapThemeChange,
+		styleUrl,
+		mapStyle = 'minimo',
+		onMapStyleChange,
 		onModeChange,
 		onIncidentSelect
 	}: Props = $props();
 
-	// Keyless, custo R$0 (ADR-005). O basemap acompanha o tema: `positron` no
-	// claro, `dark` no escuro. Um basemap claro dentro de uma página escura era
-	// um bloco branco gritante no meio da leitura — e ainda apagava a ponta baixa
-	// da rampa de densidade, que é justamente onde ela precisa ser sutil.
-	const MAP_STYLES = {
-		light: 'https://tiles.openfreemap.org/styles/positron',
-		dark: 'https://tiles.openfreemap.org/styles/dark'
-	} as const;
 	const NEIGHBORHOODS_URL = `${base}/bairros-rio.geojson`;
 	const VIEWPORT_DEBOUNCE_MS = 300;
 
@@ -138,21 +152,48 @@
 	let hoodsGeo = $state<GeoJsonLike | null>(null);
 	let hoodQuery = $state('');
 
+	/**
+	 * Janela da linha do tempo. `null` = desligada, e o mapa usa o recorte cheio.
+	 * Escopa **só o mapa**: lede, figuras e tabela seguem o período inteiro.
+	 */
+	let timeWindow = $state<{ initialdate: string; finaldate: string } | null>(null);
+
+	/**
+	 * Gravidades acesas na legenda. Conjunto cheio = tudo visível, que é o
+	 * estado inicial. O corte acontece no DADO (ver `filterBySeverity`), não na
+	 * camada — senão o hexágono contaria ocorrências invisíveis.
+	 */
+	let activeSeverities = $state<Set<Severity>>(new Set(SEVERITIES));
+
+	function toggleSeverity(severity: Severity) {
+		const next = new Set(activeSeverities);
+		if (next.has(severity)) next.delete(severity);
+		else next.add(severity);
+		// Desligar tudo deixaria o mapa vazio sem explicação; religa tudo.
+		activeSeverities = next.size === 0 ? new Set(SEVERITIES) : next;
+	}
+
 	// --- Dados ------------------------------------------------------------
 
-	const points = createMapPointsQuery(() => params);
+	/** Params do mapa: o recorte da página, com a janela da timeline por cima. */
+	const mapParams = $derived(timeWindow ? { ...params, ...timeWindow } : params);
+
+	const points = createMapPointsQuery(() => mapParams);
 	// Sem bbox, de propósito: a densidade é da cidade inteira (AC-1, AC-2).
 	const density = createDensityQuery(
-		() => ({ ...params, cell: cellForZoom(zoom) }),
+		() => ({ ...mapParams, cell: cellForZoom(zoom) }),
 		() => displayMode === 'heatmap'
 	);
-	const hoods = createByNeighborhoodQuery(
-		() => params,
-		() => displayMode === 'coropletico'
-	);
+	// Sem gate de modo: a anotação editorial dos bairros de topo usa este
+	// agregado em TODO modo, não só no coroplético.
+	const hoods = createByNeighborhoodQuery(() => params);
 
-	const incidents = $derived(transformOccurrences(points.data?.data ?? []));
-	const centroids = $derived(neighborhoodCentroids(incidents));
+	const allIncidents = $derived(transformOccurrences(points.data?.data ?? []));
+	/** O que o mapa desenha: já cortado pelas gravidades acesas na legenda. */
+	const incidents = $derived(filterBySeverity(allIncidents, activeSeverities));
+	// Os centroides vêm do conjunto INTEIRO: esconder "sem vítimas" não pode
+	// remover bairros da busca.
+	const centroids = $derived(neighborhoodCentroids(allIncidents));
 	const hoodRows = $derived<NeighborhoodDataItem[]>(hoods.data?.data ?? []);
 
 	/** GeoJSON já com `cz_step`/`cz_count`, e o relatório da junção junto. */
@@ -277,7 +318,7 @@
 
 				const instance = new module.Map({
 					container,
-					style: MAP_STYLES[theme],
+					style: styleUrl,
 					center: viewport.center,
 					zoom: viewport.zoom,
 					attributionControl: { compact: true }
@@ -335,7 +376,7 @@
 	 * de imagens junto com as camadas.
 	 */
 	function ensureIcons(instance: MapLibreMap, mode: Mode) {
-		for (const [id, image] of [...severityIcons(mode), ...clusterIcons(mode)]) {
+		for (const [id, image] of [...familyIcons(mode), ...clusterIcons(mode)]) {
 			if (instance.hasImage(id)) instance.removeImage(id);
 			instance.addImage(id, image, { pixelRatio: 2 });
 		}
@@ -357,6 +398,11 @@
 		instance.addSource(SOURCE_HEAT, {
 			type: 'geojson',
 			data: toHeatGeoJSON(incidents)
+		});
+
+		instance.addSource(SOURCE_ANNOTATIONS, {
+			type: 'geojson',
+			data: toAnnotationsGeoJSON(hoodRows, centroids)
 		});
 
 		instance.addSource(SOURCE_HOODS, {
@@ -425,6 +471,12 @@
 	$effect(() => {
 		if (!ready || !map) return;
 		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
+	});
+
+	// Anotação editorial: os bairros de topo, nomeados sobre o mapa.
+	$effect(() => {
+		if (!ready) return;
+		setData(SOURCE_ANNOTATIONS, toAnnotationsGeoJSON(hoodRows, centroids));
 	});
 
 	// Coroplético.
@@ -500,17 +552,23 @@
 	// que adicionamos — daí a reconstrução no `styledata`. O último tema aplicado
 	// fica guardado porque sem essa guarda o efeito reentraria a cada repintura e
 	// trocaria o estilo em laço.
+	let appliedStyle: string | null = null;
 	let appliedTheme: Mode | null = null;
 
 	$effect(() => {
 		if (!ready || !map) return;
 		const instance = map;
 		const next = theme;
+		const nextStyle = styleUrl;
 
-		if (appliedTheme !== null && appliedTheme !== next) {
+		// Trocar de basemap OU de tema pede o mesmo caminho: `setStyle` descarta
+		// tudo o que adicionamos, então fontes, camadas e ícones voltam no
+		// `styledata`.
+		if (appliedStyle !== null && (appliedStyle !== nextStyle || appliedTheme !== next)) {
 			appliedTheme = next;
+			appliedStyle = nextStyle;
 			closePopup();
-			instance.setStyle(MAP_STYLES[next]);
+			instance.setStyle(nextStyle);
 			instance.once('styledata', () => {
 				// `addSourcesAndLayers` já chama `ensureIcons` com o tema corrente.
 				addSourcesAndLayers(instance);
@@ -518,6 +576,7 @@
 				// dado enquanto os efeitos acima não reagem.
 				setData(SOURCE_POINTS, toPointsGeoJSON(incidents));
 				setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
+				setData(SOURCE_ANNOTATIONS, toAnnotationsGeoJSON(hoodRows, centroids));
 				if (choropleth) setData(SOURCE_HOODS, choropleth.data);
 				const shown = new Set(LAYERS_BY_MODE[displayMode]);
 				for (const layer of Object.values(LAYERS_BY_MODE).flat()) {
@@ -534,6 +593,7 @@
 		}
 
 		appliedTheme = next;
+		appliedStyle = nextStyle;
 		for (const [layer, property, value] of themePaint(next)) {
 			if (instance.getLayer(layer)) {
 				instance.setPaintProperty(layer, property as never, value as never);
@@ -591,7 +651,20 @@
 			     inverso também vale. `auto` é o padrão e mantém o comportamento
 			     antigo. -->
 			<label class="flex items-center gap-1.5 text-xs">
-				<span class="text-ink-muted">Tema do mapa</span>
+				<span class="text-ink-muted">Base</span>
+				<select
+					class="rounded-sm border border-rule bg-surface px-2 py-1 text-ink"
+					value={mapStyle}
+					onchange={(e) => onMapStyleChange?.(e.currentTarget.value as MapStyleKey)}
+				>
+					{#each Object.entries(MAP_STYLES) as [key, entry] (key)}
+						<option value={key}>{entry.label}</option>
+					{/each}
+				</select>
+			</label>
+
+			<label class="flex items-center gap-1.5 text-xs">
+				<span class="text-ink-muted">Tema</span>
 				<select
 					class="rounded-sm border border-rule bg-surface px-2 py-1 text-ink"
 					value={mapThemePref}
@@ -662,5 +735,9 @@
 		</p>
 	{/if}
 
-	<Legend mode={displayMode} {theme} />
+	{#if rangeStart && rangeEnd}
+		<Timeline {rangeStart} {rangeEnd} onWindowChange={(w) => (timeWindow = w)} />
+	{/if}
+
+	<Legend mode={displayMode} {theme} {activeSeverities} onToggleSeverity={toggleSeverity} />
 </section>

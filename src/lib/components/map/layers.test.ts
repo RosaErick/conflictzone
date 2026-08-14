@@ -162,10 +162,15 @@ describe('camadas', () => {
 		}
 	});
 
-	it('AC-4: cada camada pertence a exatamente um modo', () => {
+	it('AC-4: todo modo so acende camada que existe, e toda camada e usada', () => {
 		const assigned = Object.values(LAYERS_BY_MODE).flat();
-		expect(new Set(assigned).size).toBe(assigned.length);
-		expect(assigned.sort()).toEqual(mapLayers('light').map((l) => l.id).sort());
+		const declared = mapLayers('light').map((l) => l.id);
+		// Conjuntos, nao listas: a anotacao editorial pertence a DOIS modos de
+		// proposito (pontos e densidade). O teste antes exigia "exatamente um
+		// modo", o que era premissa do desenho antigo, nao um requisito — o que
+		// importa e nao acender camada inexistente nem deixar camada orfa.
+		expect(new Set(assigned)).toEqual(new Set(declared));
+		for (const id of assigned) expect(declared).toContain(id);
 	});
 
 	it('AC-4: toda camada nasce invisível — quem acende é o modo', () => {

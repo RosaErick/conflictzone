@@ -31,6 +31,8 @@ import {
 	type Mode
 } from '$lib/viz/colors';
 import type { Incident } from '$lib/data/ui-types';
+import { FAMILIES, familyOf } from '$lib/data/occurrenceFamily';
+import { ICON_ID } from '$lib/viz/icons';
 import { STEP_PROPERTY, choroplethFillColor, choroplethFillOpacity } from '$lib/map/choropleth';
 import type { DisplayMode } from './mapState';
 
@@ -38,6 +40,8 @@ export const SOURCE_POINTS = 'incidents';
 /** Pontos crus, sem cluster, só para o campo de calor. */
 export const SOURCE_HEAT = 'incidents-heat';
 export const SOURCE_HOODS = 'neighborhoods';
+/** Rótulos editoriais dos bairros de topo, desenhados sobre o mapa. */
+export const SOURCE_ANNOTATIONS = 'annotations';
 
 export const LAYER_CLUSTERS = 'clusters';
 export const LAYER_CLUSTER_COUNT = 'cluster-count';
@@ -46,6 +50,7 @@ export const LAYER_HEATMAP = 'heatmap';
 export const LAYER_HOODS_FILL = 'neighborhoods-fill';
 export const LAYER_HOODS_LINE = 'neighborhoods-line';
 export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
+export const LAYER_ANNOTATIONS = 'annotations-label';
 
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
@@ -157,6 +162,33 @@ export function severityLegend(mode: Mode = 'light'): LegendRow[] {
 	return severityLegendFromPalette(mode);
 }
 
+/** As três gravidades, na ordem da legenda. */
+export const SEVERITIES = ['fatal', 'injury', 'none'] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+/** A gravidade de uma ocorrência — mesma classificação que pinta a marca. */
+export function severityOf(incident: Incident): Severity {
+	if (incident.fatalities > 0) return 'fatal';
+	if (incident.injuries > 0) return 'injury';
+	return 'none';
+}
+
+/**
+ * Filtra as ocorrências pelas gravidades ativas na legenda.
+ *
+ * Filtra o **dado**, não a camada. Filtrar só a camada de pontos deixaria os
+ * agrupamentos contando ocorrências invisíveis — o hexágono diria "8" com
+ * três pontos escondidos dentro. O clustering é recalculado a partir do
+ * GeoJSON, então cortar aqui mantém contagem e desenho de acordo.
+ */
+export function filterBySeverity(
+	incidents: readonly Incident[],
+	active: ReadonlySet<Severity>
+): readonly Incident[] {
+	if (active.size === 0 || active.size === SEVERITIES.length) return incidents;
+	return incidents.filter((incident) => active.has(severityOf(incident)));
+}
+
 // --- Ícone quadrado da ocorrência individual -------------------------------
 //
 // A camada `circle` do MapLibre só desenha círculo. Para a ocorrência individual
@@ -251,16 +283,31 @@ export function severityIcons(mode: Mode) {
 	] as const;
 }
 
-/** Qual ícone cada ocorrência usa — mesma classificação de `severityColor`. */
-export function severityIcon(): unknown[] {
-	return [
-		'case',
-		['>', ['get', 'fatalities'], 0],
-		ICON_BY_SEVERITY.fatal,
-		['>', ['get', 'injuries'], 0],
-		ICON_BY_SEVERITY.injury,
-		ICON_BY_SEVERITY.none
-	];
+/**
+ * Qual ícone cada ocorrência usa: **família do tipo** × **gravidade**.
+ *
+ * Dois canais independentes — a FORMA diz o que houve (polícia, confronto,
+ * roubo, bala perdida, outros) e a COR diz quão grave. A legenda vira duas
+ * legendas pequenas (5 formas + 3 cores), não 15 entradas.
+ *
+ * `match` sobre a propriedade `family`, e não `case` encadeado: `case` avalia
+ * ramo a ramo, `match` vira lookup. Com 5 famílias a diferença é pequena, mas é
+ * o hábito certo — e a família já vem calculada no GeoJSON, então aqui não há
+ * classificação em tempo de render.
+ */
+export function familyIconExpression(): unknown[] {
+	const branches = FAMILIES.flatMap((family) => [
+		family,
+		[
+			'case',
+			['>', ['get', 'fatalities'], 0],
+			ICON_ID(family, 'fatal'),
+			['>', ['get', 'injuries'], 0],
+			ICON_ID(family, 'injury'),
+			ICON_ID(family, 'none')
+		]
+	]);
+	return ['match', ['get', 'family'], ...branches, ICON_ID('outros', 'none')];
 }
 
 /** Gravidade também cresce em tamanho — cor nunca é o único indicador. */
@@ -369,6 +416,9 @@ export function toPointsGeoJSON(incidents: readonly Incident[]) {
 				properties: {
 					id: incident.id,
 					type: incident.type,
+					// Classificada AQUI, uma vez, e não numa expressão de paint: o
+					// MapLibre reavalia expressão por feature a cada frame.
+					family: familyOf(incident.type),
 					neighborhood: incident.neighborhood,
 					fatalities: incident.fatalities,
 					injuries: incident.injuries
@@ -382,6 +432,54 @@ export function toPointsGeoJSON(incidents: readonly Incident[]) {
 }
 
 /** Pontos crus para o campo de calor — sem propriedades, só geometria. */
+/**
+ * Rótulos dos bairros com mais ocorrências, para o mapa **afirmar** o achado.
+ *
+ * É o mesmo movimento do lede, em cartografia: em vez de exigir que o leitor
+ * compare bolhas e conclua sozinho, o mapa escreve "Complexo do Alemão · 14"
+ * sobre o ponto quente. É o que separa um gráfico de um instrumento editorial.
+ *
+ * Só os `top` primeiros: anotar tudo vira ruído e some com o basemap. A posição
+ * vem do centroide das ocorrências carregadas, que é aproximado de propósito —
+ * "bom o bastante para rotular", não geodésico.
+ */
+export function toAnnotationsGeoJSON(
+	rows: readonly { neighborhood: string; incidents: number }[],
+	centroids: readonly { neighborhood: string; center: [number, number] }[],
+	top = 3
+) {
+	const key = (name: string) =>
+		name
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.trim()
+			.toLowerCase();
+	const byName = new Map(centroids.map((c) => [key(c.neighborhood), c.center]));
+
+	const features = [...rows]
+		.sort((a, b) => b.incidents - a.incidents)
+		.reduce<{ type: 'Feature'; properties: Record<string, unknown>; geometry: unknown }[]>(
+			(acc, row) => {
+				if (acc.length >= top) return acc;
+				const center = byName.get(key(row.neighborhood));
+				// Bairro sem centroide (não veio nenhuma ocorrência dele no fetch
+				// capado) simplesmente não é anotado — inventar posição seria pior.
+				if (!center) return acc;
+				acc.push({
+					type: 'Feature',
+					properties: {
+						label: `${row.neighborhood} · ${row.incidents}`
+					},
+					geometry: { type: 'Point', coordinates: center }
+				});
+				return acc;
+			},
+			[]
+		);
+
+	return { type: 'FeatureCollection' as const, features };
+}
+
 export function toHeatGeoJSON(incidents: readonly Incident[]) {
 	return {
 		type: 'FeatureCollection' as const,
@@ -411,8 +509,8 @@ export interface LayerSpec {
 
 /** Quais camadas cada modo acende. */
 export const LAYERS_BY_MODE: Record<DisplayMode, string[]> = {
-	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS],
-	heatmap: [LAYER_HEATMAP],
+	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS],
+	heatmap: [LAYER_HEATMAP, LAYER_ANNOTATIONS],
 	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA]
 };
 
@@ -451,6 +549,28 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'line-width': 0.6,
 				'line-opacity': 0.5,
 				'line-dasharray': [2, 2]
+			}
+		},
+		{
+			// Anotação editorial: os bairros de topo, nomeados sobre o mapa.
+			// Entra DEPOIS das marcas para o rótulo não ficar por baixo delas.
+			id: LAYER_ANNOTATIONS,
+			type: 'symbol',
+			source: SOURCE_ANNOTATIONS,
+			layout: {
+				...hidden,
+				'text-field': ['get', 'label'],
+				'text-size': 12,
+				'text-offset': [0, -1.6],
+				'text-anchor': 'bottom',
+				'text-allow-overlap': false,
+				'text-padding': 6,
+				'text-font': ['Noto Sans Bold']
+			},
+			paint: {
+				'text-color': INK[theme],
+				'text-halo-color': SURFACE[theme],
+				'text-halo-width': 2
 			}
 		},
 		{
@@ -518,7 +638,7 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 			filter: ['!', ['has', 'point_count']],
 			layout: {
 				...hidden,
-				'icon-image': severityIcon(),
+				'icon-image': familyIconExpression(),
 				'icon-size': severityIconSize(),
 				// Sem isto o MapLibre esconde ícones que se tocam, e ocorrências
 				// próximas — o caso comum aqui — sumiriam do mapa.

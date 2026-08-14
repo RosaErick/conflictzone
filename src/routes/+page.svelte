@@ -96,6 +96,11 @@
 			theme={mapTheme.value}
 			mapThemePref={mapTheme.pref}
 			onMapThemeChange={(pref) => mapTheme.set(pref)}
+			rangeStart={filters.value.dateRange.start}
+			rangeEnd={filters.value.dateRange.end}
+			styleUrl={mapTheme.styleUrl}
+			mapStyle={mapTheme.style}
+			onMapStyleChange={(key) => mapTheme.setStyle(key)}
 			{focusNeighborhood}
 		/>
 	</div>
