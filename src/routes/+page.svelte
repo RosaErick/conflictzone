@@ -62,9 +62,12 @@
 	);
 </script>
 
-<main class="mx-auto max-w-6xl px-6 py-10">
+<main class="mx-auto max-w-6xl px-6 pt-12 pb-16">
 	<!-- ── Camada 1 — morador: o achado, depois o mapa ──────────────────── -->
 
+	<!-- O lede é a única coisa acima do mapa, e ganha o espaço de um lede: largura
+	     de leitura própria (o resto da página é largo por causa do mapa e das
+	     figuras, mas uma frase em 6xl seria ilegível). -->
 	<section aria-label="Resumo do período">
 		<Lede {lede} />
 	</section>
@@ -72,17 +75,18 @@
 	<!-- Sem aria-label aqui: o próprio `Map.svelte` já é uma região nomeada, e
 	     duas regiões aninhadas com o mesmo nome viram duas entradas idênticas na
 	     navegação por marcos do leitor de tela. -->
-	<div class="mt-8">
-		<!-- The map owns its own three queries and its own error state, so a WebGL
-		     or chunk failure stays inside this section (spec 02-map AC-14).
-		     `urlMode` beats localStorage (AC-9). -->
+	<div class="mt-10">
+		<!-- O mapa é dono das próprias queries e do próprio estado de erro, então
+		     uma falha de WebGL ou de chunk fica contida aqui (spec 02-map AC-14).
+		     `urlMode` vence o localStorage (AC-9). -->
 		<Map params={params} urlMode={page.url.searchParams.get('mapa')} theme={theme.value} />
 	</div>
 
 	<!-- ── Controles — abaixo do achado, nunca acima ────────────────────── -->
 
-	<section aria-label="Filtros" class="panel mt-10">
-		<div class="flex flex-wrap items-center gap-3">
+	<section aria-label="Filtros" class="section mt-14">
+		<h2 class="eyebrow">Recorte</h2>
+		<div class="mt-3 flex flex-wrap items-center gap-3">
 			<DateRange
 				value={filters.value.dateRange}
 				onChange={(dateRange) => filters.set({ ...filters.value, dateRange })}
@@ -98,22 +102,28 @@
 
 	<!-- ── Camada 2 — jornalista: as figuras que sustentam a frase ──────── -->
 
-	<section aria-label="Figuras" class="panel mt-10">
-		<Figures
-			{params}
-			theme={theme.value}
-			selectedTypes={filters.value.incidentTypes}
-			onToggleType={(type) =>
-				filters.set({
-					...filters.value,
-					incidentTypes: toggleType(filters.value.incidentTypes, type)
-				})}
-		/>
+	<section aria-label="Figuras" class="section mt-14">
+		<h2 class="eyebrow">Leituras do período</h2>
+		<div class="mt-6">
+			<Figures
+				{params}
+				theme={theme.value}
+				selectedTypes={filters.value.incidentTypes}
+				onToggleType={(type) =>
+					filters.set({
+						...filters.value,
+						incidentTypes: toggleType(filters.value.incidentTypes, type)
+					})}
+			/>
+		</div>
 	</section>
 
 	<!-- ── Camada 3 — analista: proveniência e a saída para os dados ────── -->
 
-	<footer class="panel mt-12">
-		<Provenance />
+	<footer class="section mt-16">
+		<h2 class="eyebrow">Procedência</h2>
+		<div class="mt-3">
+			<Provenance />
+		</div>
 	</footer>
 </main>

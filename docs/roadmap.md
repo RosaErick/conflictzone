@@ -21,7 +21,23 @@
 | [`specs/01-lede/`](specs/01-lede/) | ✅ `buildLede()` puro, AC-1…AC-10 testados, ligado ao recorte (AC-11) |
 | [`specs/02-map/`](specs/02-map/) | ✅ densidade consertada e mutation-testada; 3 modos; AC-8 verificado no build. Coroplético pronto mas **sem asset** (licença) |
 | [`specs/03-datepicker/`](specs/03-datepicker/) | ✅ regras puras + widget; AC-1…AC-6, AC-8 testados; AC-7/9/10 verificação manual |
-| [`specs/04-figures/`](specs/04-figures/) | 📝 escrita, não implementada |
+| [`specs/04-figures/`](specs/04-figures/) | ✅ tendência em small multiples, bairros, tipos clicáveis, hora×dia; ligadas à rota |
+| [`specs/05-dados/`](specs/05-dados/) | ✅ tabela paginada e ordenável, modal em `<dialog>`, export CSV/JSON |
+
+### Bugs de ambiente e de cascata (resolvidos)
+
+- **CORS + porta do Vite.** A allowlist do backend só libera `localhost:5173` e
+  `:8080`; quando a 5173 está ocupada o Vite desliza em silêncio e **toda**
+  chamada falha. Resolvido com proxy `/api` no dev — mesma origem, funciona em
+  qualquer porta.
+- **Worker do MapLibre 404 no dev.** `optimizeDeps.exclude` — o pre-bundler
+  reescrevia o `new Worker(new URL())` para um arquivo que nunca emitia.
+- **Container do mapa com altura 0.** A folha do MapLibre não tem `@layer`, e
+  CSS sem layer vence CSS em layer: `.maplibregl-map{position:relative}`
+  sobrescrevia `.absolute` do Tailwind. Vale para o popup e os controles também
+  — por isso o cromo deles é pintado fora de `@layer`.
+- **Tokens de tema paralelos.** `--color-ink-dark` gerava um utilitário separado
+  que ninguém usava; o tema escuro agora redefine os **mesmos** tokens.
 
 ### Defeitos de spec achados na implementação
 
@@ -40,6 +56,10 @@ Registro porque criterio ruim é bug de spec, não de código:
   virou código faltando.
 - **`04-figures`** já nasceu corrigindo a forma da tendência (small multiples em
   vez de três séries num eixo) — ver a spec.
+- **`02-map` AC-1 caiu inteiro** (`superseded by AC-16`). Ele mandava alimentar o
+  heatmap com a grade do `/density/`; a camada `heatmap` já faz a própria
+  estimativa de densidade, então a grade binava o dado duas vezes e desenhava um
+  reticulado regular. O AC-1 estava certo sobre o bug e errado sobre o remédio.
 
 ## Cortado deliberadamente (ADR-010)
 

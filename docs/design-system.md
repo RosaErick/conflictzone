@@ -38,6 +38,27 @@ Cor segue a **função** — ADR-004. O mapa precisa de valor absoluto (o WebGL 
 MapLibre não lê CSS var), então o módulo exporta os dois modos e quem desenha
 escolhe.
 
+### Marca
+
+A mira (`components/Logo.svelte`, espelhada em `static/favicon.svg`): anel fino
+em `currentColor` + ponto central no vermelho de "com mortes". SVG inline, sem
+biblioteca de ícones — é um ícone só, e a dependência não se paga (ADR-006).
+**Sem gradiente**: a `.gradient-text` do app React é um dos tiques que a ADR-003
+removeu. Mudou um dos dois arquivos, muda o outro.
+
+### Ritmo vertical e rótulo de seção
+
+Duas utilidades em `app.css` fazem a hierarquia da página:
+
+- `.section` — fio de 1px no topo + `padding-top: 1.75rem`. É o que separa
+  regiões. Não há card, sombra nem blur.
+- `.eyebrow` — rótulo em caixa alta pequena (`0.6875rem`, `letter-spacing
+  .09em`) na tinta mais fraca. Nomeia a região sem competir com o lede nem com
+  os títulos das figuras. **Não é numeração decorativa** — cada rótulo diz o que
+  a seção é ("Recorte", "Leituras do período", "Procedência").
+
+O espaçamento entre camadas é `mt-14`/`mt-16`; dentro de uma seção, `mt-3`/`mt-6`.
+
 ### Sequencial — magnitude (densidade do mapa, heatmap temporal)
 
 Uma matiz, claro→escuro, **5 degraus discretos**. Discreto de propósito: célula
@@ -50,6 +71,35 @@ escuro #3a1f13  #6b3520  #a34f2b  #d4703f  #f0a273
 
 Monotonicidade em OKLab L verificada — claro `0.953 → 0.494`, escuro
 `0.272 → 0.779`, passos regulares.
+
+### Térmica — o campo de calor do mapa
+
+Ciano → âmbar → vermelho, os valores do mapa React.
+
+⚠️ **Exceção deliberada à regra "magnitude = uma matiz só".** Um campo contínuo
+não se lê como escala de barras: o olho segue a progressão térmica muito melhor
+do que degraus de luminância de uma cor só, que sobre um basemap viram mancha
+indistinta. A sequencial continua valendo onde há borda separando a célula do
+fundo (grade, coroplético, heatmap temporal).
+
+```
+claro  hsl(187,71%,45%)  hsl(45,93%,47%)  hsl(0,84%,60%)
+escuro hsl(187,71%,50%)  hsl(45,93%,52%)  hsl(0,84%,63%)
+```
+
+### Gravidade — o estado de uma ocorrência
+
+As mesmas três matizes da térmica, e isso é de propósito: o vermelho quer dizer
+o mesmo ("mais grave" / "mais denso") nos dois lugares, então o olho aprende a
+escala uma vez.
+
+**Agrupamento NÃO usa estas cores.** Agrupamento é magnitude (quantas
+ocorrências a bolha junta) e usa a sequencial em degraus bem separados
+(`1 · 3 · 4`). Duas armadilhas já pegas aqui:
+
+1. degraus vizinhos (`1 · 2 · 4`) deixam "menos de 5" e "5 a 9" indistinguíveis;
+2. usar as matizes térmicas no agrupamento faz "10 ou mais" cair no **mesmo
+   vermelho** de "com mortes" — duas leituras diferentes na mesma cor.
 
 ### Categórico — identidade (só o gráfico de tendência)
 
