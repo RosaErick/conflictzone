@@ -30,17 +30,21 @@
 	></span>
 {/snippet}
 
-<!-- A legenda repete a FORMA da marca, não só a cor: anel vazado para
-     agrupamento, quadrado sólido para ocorrência individual. Uma legenda que
+<!-- A legenda repete a FORMA da marca, não só a cor: hexágono para agrupamento,
+     quadrado sólido para ocorrência individual. Uma legenda que
      mostra dois quadradinhos iguais para duas marcas diferentes é uma legenda
      que mente — e era exatamente a confusão relatada. -->
-{#snippet ringSwatch(color: string)}
-	<span
-		class="inline-block size-3.5 shrink-0 rounded-full border-[2.5px]"
-		style:border-color={color}
-		style:background-color="transparent"
-		aria-hidden="true"
-	></span>
+{#snippet hexSwatch(color: string)}
+	<svg width="15" height="14" viewBox="0 0 30 28" aria-hidden="true" class="shrink-0">
+		<!-- Mesmo hexágono de topo plano que o mapa desenha. -->
+		<polygon
+			points="22.5,1.5 29,14 22.5,26.5 7.5,26.5 1,14 7.5,1.5"
+			fill="var(--color-surface)"
+			stroke={color}
+			stroke-width="3.5"
+			stroke-linejoin="round"
+		/>
+	</svg>
 {/snippet}
 
 {#snippet squareSwatch(color: string)}
@@ -60,9 +64,9 @@
 	</li>
 {/snippet}
 
-{#snippet ringRow(label: string, color: string)}
+{#snippet hexRow(label: string, color: string)}
 	<li class="flex items-center gap-1.5">
-		{@render ringSwatch(color)}
+		{@render hexSwatch(color)}
 		<span>{label}</span>
 	</li>
 {/snippet}
@@ -95,10 +99,10 @@
 		</div>
 	{:else}
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-			<span class="text-ink dark:text-ink-dark">Agrupamentos <span class="text-ink-faint">(anel)</span></span>
+			<span class="text-ink dark:text-ink-dark">Agrupamentos <span class="text-ink-faint">(hexágono)</span></span>
 			<ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#each clusterLegend(theme) as item (item.label)}
-					{@render ringRow(item.label, item.color)}
+					{@render hexRow(item.label, item.color)}
 				{/each}
 			</ul>
 		</div>

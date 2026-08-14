@@ -41,10 +41,9 @@
 
 	interface Props {
 		/**
-		 * Id do elemento que dispara a revelação. A barra aparece quando ele sai
-		 * por cima da janela. Fica logo abaixo do **lede**, e não do mapa: assim
-		 * quem está explorando o mapa já tem o controle na mão, e o achado
-		 * continua sendo a primeira coisa lida.
+		 * Id de um elemento-sentinela colocado logo ACIMA da barra. Quando ele sai
+		 * por cima da janela, a barra está grudada — é assim que se detecta o
+		 * estado "stuck" sem listener de scroll.
 		 */
 		anchorId?: string;
 		filters: FilterState;
@@ -56,7 +55,7 @@
 	let { anchorId, filters, onChange, types, typesLoading = false }: Props = $props();
 
 	let open = $state(false);
-	let shown = $state(false);
+	let stuck = $state(false);
 	let anchor: HTMLDivElement | undefined = $state();
 
 	const count = $derived(activeCount(filters));
@@ -69,7 +68,7 @@
 		// piscar exatamente na fronteira.
 		const observer = new IntersectionObserver(
 			([entry]) => {
-				shown = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+				stuck = !entry.isIntersecting && entry.boundingClientRect.top < 0;
 			},
 			{ rootMargin: '-8px 0px 0px 0px', threshold: 0 }
 		);
@@ -77,27 +76,26 @@
 		return () => observer.disconnect();
 	});
 
-	// Fechar a revelação ao esconder a barra evita reaparecer com o painel aberto.
-	$effect(() => {
-		if (!shown) open = false;
-	});
+
 </script>
 
-<!-- Âncora de reserva: usada quando a rota não informa `anchorId`. Altura zero,
-     sem conteúdo — não empurra nada. -->
+<!-- Sentinela: fica imediatamente acima da barra. Altura zero, não empurra nada.
+     Quando ela sai da tela por cima, a barra está grudada. -->
 <div bind:this={anchor} aria-hidden="true"></div>
 
-<div
-	class="pointer-events-none fixed inset-x-0 top-0 z-40 px-4 sm:px-6"
-	style:transition={prefersReducedMotion() ? 'none' : 'opacity 180ms ease, transform 180ms ease'}
-	style:opacity={shown ? '1' : '0'}
-	style:transform={shown ? 'translateY(0.5rem)' : 'translateY(-0.75rem)'}
-	style:visibility={shown ? 'visible' : 'hidden'}
->
+<!-- ⚠️ Filho direto do `<main>`: `sticky` só viaja dentro do pai. A margem de
+     topo mora aqui, e não num invólucro, senão a barra rola para fora. -->
+<div class="sticky top-2 z-40 mt-10">
 	<div
-		class="pointer-events-auto mx-auto max-w-6xl border border-rule bg-surface px-3 py-2.5"
+		class="border border-rule bg-surface px-3 py-2.5"
 		style:border-radius="var(--radius-md)"
-		style:box-shadow="0 1px 2px rgb(0 0 0 / 0.05), 0 10px 28px -14px rgb(0 0 0 / 0.28)"
+		style:transition={prefersReducedMotion()
+			? 'none'
+			: 'box-shadow 200ms ease, margin 200ms ease'}
+		style:box-shadow={stuck
+			? '0 1px 2px rgb(0 0 0 / 0.05), 0 10px 28px -14px rgb(0 0 0 / 0.28)'
+			: 'none'}
+		style:margin-inline={stuck ? '-0.25rem' : '0'}
 	>
 		<div class="flex flex-wrap items-center gap-2.5">
 			<span class="eyebrow hidden sm:inline">Recorte</span>

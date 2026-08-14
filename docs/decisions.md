@@ -221,30 +221,27 @@ Critérios exatos em `docs/specs/01-lede/spec.md`.
 
 ---
 
-## ADR-012 — Dock de filtros: `fixed` revelado, uma instância, não duas
+## ADR-012 — Dock de filtros: `sticky` com dois estados visuais
 
-**Decisão.** Os controles de recorte vivem numa barra única, `position: fixed`,
-que nasce **escondida** e se revela assim que o leitor passa do lede. Dali em
-diante fica no topo da janela até o fim da página.
+**Decisão.** Uma barra única, `position: sticky`, que nasce **no lugar dela**
+(abaixo do mapa) e sobe para o topo quando o leitor rola. Inline ela é parte da
+página — sem sombra, alinhada ao conteúdo. Grudada, assume aparência de camada
+flutuante: sombra e leve recuo lateral.
 
-**Primeiro tentei `sticky`, e estava errado.** `sticky` preserva a ordem do
-documento de graça, o que parecia resolver o AC-1 do `00-shell`. Mas tem um
-buraco de UX que a medição não pega: a barra só passa a existir depois que o
-leitor rola *até ela*. Quem está no mapa não a tem; quem volta ao topo a perde.
-E, por ocupar o lugar dela no fluxo, ainda abre um vão no layout.
+**Duas tentativas erradas antes, e as duas ensinaram algo.**
 
-**`fixed` não quebra o AC-1**, que fala de *ordem do documento*: a marcação do
-dock continua vindo depois do mapa. `fixed` muda onde a barra é pintada, não onde
-ela está no documento — e o espírito do critério (o achado antes do controle)
-fica intacto porque ela nasce escondida e só aparece depois do lede.
+1. **`sticky` dentro de um invólucro de espaçamento.** `sticky` só viaja dentro
+   do **pai**; um invólucro da altura da própria barra faz ela rolar para fora
+   sem erro nenhum. Parece "não funciona" com o CSS correto. Por isso o dock é
+   **filho direto do `<main>`** e a margem mora nele. Foi este bug que me fez
+   concluir, errado, que `sticky` não servia.
+2. **`fixed` revelado por scroll.** Resolvia o "sempre à mão", mas tirava a barra
+   do fluxo: ao abrir a página os controles não existiam em lugar nenhum, e era
+   preciso rolar às cegas para descobrir que havia filtros. Trocar o mecanismo
+   para consertar um bug de layout foi a decisão errada.
 
-A revelação usa `IntersectionObserver` sobre uma âncora de altura zero, não um
-listener de `scroll`: o observer não roda a cada quadro de rolagem.
-
-**Armadilha do `sticky`, registrada para quem tentar de novo.** `sticky` só viaja
-dentro do **pai**. Envolvê-lo numa `<div>` de espaçamento dá a ele um pai da
-altura dele mesmo, e ele rola para fora sem erro nenhum — parece "não funciona",
-e o CSS está correto.
+O `IntersectionObserver` continua, agora só para saber **quando trocar a
+aparência** — não para mostrar ou esconder.
 
 **Uma instância.** Antes os controles apareciam duas vezes (abaixo do mapa e
 acima da tabela). Duas vistas do mesmo estado funcionam, mas dobram o ruído e a
@@ -273,15 +270,20 @@ pergunta.
 
 ---
 
-## ADR-014 — Agrupamento é anel; ocorrência é quadrado
+## ADR-014 — Agrupamento é hexágono; ocorrência é quadrado
 
-**Decisão.** Agrupamento = círculo **vazado** com o número dentro. Ocorrência
-individual = **quadrado** sólido.
+**Decisão.** Agrupamento = **hexágono** de topo plano com o número dentro.
+Ocorrência individual = **quadrado** sólido.
 
-**Contexto.** As duas eram bolha cheia e só o tamanho separava. Vazado contra
-sólido já ajudava, mas **dois círculos ainda pedem comparação**: o leitor tem que
-olhar preenchimento e diâmetro para decidir o que é o quê. Círculo contra
-quadrado se resolve num relance.
+**Contexto.** As duas começaram como bolha cheia, e só o tamanho separava. Anel
+vazado contra disco sólido já ajudava, mas **dois círculos ainda pedem
+comparação**: o leitor precisa olhar preenchimento e diâmetro para decidir o que
+é o quê.
+
+**Por que hexágono.** É a forma canônica de **agregação espacial** — é o que um
+hexbin desenha —, então a marca já diz "isto é um balde de várias" antes de
+qualquer legenda. E contra o quadrado ela se separa num relance. Topo plano, e
+não de ponta: dá mais largura útil no meio, que é onde o número fica.
 
 Forma sobrevive ao daltonismo, ao zoom e à impressão em preto e branco; tamanho e
 cor sozinhos não sobrevivem a nenhum dos três. A legenda repete a forma, não só a

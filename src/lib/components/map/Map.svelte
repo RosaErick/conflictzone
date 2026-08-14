@@ -53,6 +53,7 @@
 		SOURCE_HOODS,
 		SOURCE_POINTS,
 		mapLayers,
+		clusterIcons,
 		severityIcons,
 		themePaint,
 		toHeatGeoJSON,
@@ -334,7 +335,7 @@
 	 * de imagens junto com as camadas.
 	 */
 	function ensureIcons(instance: MapLibreMap, mode: Mode) {
-		for (const [id, image] of severityIcons(mode)) {
+		for (const [id, image] of [...severityIcons(mode), ...clusterIcons(mode)]) {
 			if (instance.hasImage(id)) instance.removeImage(id);
 			instance.addImage(id, image, { pixelRatio: 2 });
 		}

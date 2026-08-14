@@ -82,16 +82,36 @@ export interface LegendRow {
  * **estado**. Funções diferentes pedem paletas diferentes: laranja sequencial
  * para a contagem, ciano/âmbar/vermelho para o estado.
  */
-export function clusterColor(mode: Mode = 'light'): unknown[] {
+export function clusterColors(mode: Mode = 'light'): readonly [string, string, string] {
 	const ramp = DENSITY_RAMP[mode];
+	return [ramp[CLUSTER_STEPS[0]], ramp[CLUSTER_STEPS[1]], ramp[CLUSTER_STEPS[2]]] as const;
+}
+
+/** Ids dos três hexágonos, um por faixa de contagem. */
+export const HEX_ICONS = ['cz-hex-1', 'cz-hex-2', 'cz-hex-3'] as const;
+
+/** Tamanho da imagem de cada faixa — faixa maior, hexágono maior. */
+const HEX_SIZES = [68, 92, 120] as const;
+
+/** Os três hexágonos do tema, prontos para `addImage`. */
+export function clusterIcons(mode: Mode) {
+	const colors = clusterColors(mode);
+	const fill = SURFACE[mode];
+	return HEX_ICONS.map(
+		(id, i) => [id, hexIcon(colors[i], fill, HEX_SIZES[i], i === 0 ? 5 : 6)] as const
+	);
+}
+
+/** Qual hexágono cada agrupamento usa — mesmas quebras da legenda. */
+export function clusterIcon(): unknown[] {
 	return [
 		'step',
 		['get', 'point_count'],
-		ramp[CLUSTER_STEPS[0]],
+		HEX_ICONS[0],
 		CLUSTER_BREAKS[0],
-		ramp[CLUSTER_STEPS[1]],
+		HEX_ICONS[1],
 		CLUSTER_BREAKS[1],
-		ramp[CLUSTER_STEPS[2]]
+		HEX_ICONS[2]
 	];
 }
 
@@ -100,11 +120,11 @@ export function clusterRadius(): unknown[] {
 }
 
 export function clusterLegend(mode: Mode = 'light'): LegendRow[] {
-	const ramp = DENSITY_RAMP[mode];
+	const [low, mid, high] = clusterColors(mode);
 	return [
-		{ color: ramp[CLUSTER_STEPS[0]], label: `Menos de ${CLUSTER_BREAKS[0]}` },
-		{ color: ramp[CLUSTER_STEPS[1]], label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}` },
-		{ color: ramp[CLUSTER_STEPS[2]], label: `${CLUSTER_BREAKS[1]} ou mais` }
+		{ color: low, label: `Menos de ${CLUSTER_BREAKS[0]}` },
+		{ color: mid, label: `${CLUSTER_BREAKS[0]} a ${CLUSTER_BREAKS[1] - 1}` },
+		{ color: high, label: `${CLUSTER_BREAKS[1]} ou mais` }
 	];
 }
 
@@ -154,39 +174,70 @@ export const ICON_BY_SEVERITY = {
 	none: 'cz-sq-none'
 } as const;
 
-/** Resolve qualquer notação CSS de cor para [r,g,b] com um canvas de 1×1. */
-function toRGB(color: string): [number, number, number] {
+/**
+ * Desenha uma forma num canvas e devolve a imagem crua para `addImage`.
+ *
+ * Canvas em vez de rasterizar à mão: dá antialiasing de graça, que é o que
+ * mantém a diagonal do hexágono limpa em tamanho pequeno.
+ */
+function shapeIcon(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void) {
 	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = 1;
+	canvas.width = canvas.height = size;
 	const ctx = canvas.getContext('2d');
-	if (!ctx) return [0, 0, 0];
-	ctx.fillStyle = color;
-	ctx.fillRect(0, 0, 1, 1);
-	const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-	return [r, g, b];
+	if (!ctx) return { width: size, height: size, data: new Uint8ClampedArray(size * size * 4) };
+	draw(ctx, size);
+	const { data } = ctx.getImageData(0, 0, size, size);
+	return { width: size, height: size, data };
+}
+
+/** Quadrado sólido com contorno — a ocorrência individual. */
+export function squareIcon(fill: string, stroke: string, size = 20, border = 3) {
+	return shapeIcon(size, (ctx, s) => {
+		const half = border / 2;
+		ctx.fillStyle = fill;
+		ctx.fillRect(half, half, s - border, s - border);
+		ctx.lineWidth = border;
+		ctx.strokeStyle = stroke;
+		ctx.strokeRect(half, half, s - border, s - border);
+	});
 }
 
 /**
- * Quadrado sólido com contorno, como imagem crua RGBA.
+ * Hexágono de topo plano — o agrupamento.
  *
- * `size` é em pixels de imagem; com `pixelRatio: 2` no `addImage` o mapa desenha
- * na metade disso, então a marca sai nítida em tela retina.
+ * Hexágono é a forma canônica de **agregação espacial** (é o que um hexbin
+ * desenha), o que faz a marca dizer "isto é um balde de várias" antes de
+ * qualquer legenda. E resolve o problema que o anel não resolvia: contra o
+ * quadrado da ocorrência individual, dois círculos ainda pediam comparação de
+ * preenchimento e diâmetro — hexágono contra quadrado se separa num relance.
+ *
+ * Topo plano, e não de ponta: dá mais largura útil no meio, que é onde o número
+ * fica. Preenchido com a superfície e contornado pela cor, para o número
+ * continuar legível sobre fundo opaco em vez de sobre o basemap.
  */
-export function squareIcon(fill: string, stroke: string, size = 20, border = 3) {
-	const [fr, fg, fb] = toRGB(fill);
-	const [sr, sg, sb] = toRGB(stroke);
-	const data = new Uint8ClampedArray(size * size * 4);
-	for (let y = 0; y < size; y++) {
-		for (let x = 0; x < size; x++) {
-			const edge = x < border || y < border || x >= size - border || y >= size - border;
-			const i = (y * size + x) * 4;
-			data[i] = edge ? sr : fr;
-			data[i + 1] = edge ? sg : fg;
-			data[i + 2] = edge ? sb : fb;
-			data[i + 3] = 255;
+export function hexIcon(stroke: string, fill: string, size = 72, border = 5) {
+	return shapeIcon(size, (ctx, s) => {
+		const cx = s / 2;
+		const cy = s / 2;
+		const r = (s - border) / 2;
+		ctx.beginPath();
+		for (let i = 0; i < 6; i++) {
+			// Começa em 0° → vértices na esquerda e na direita, arestas planas em
+			// cima e embaixo.
+			const angle = (Math.PI / 3) * i;
+			const x = cx + r * Math.cos(angle);
+			const y = cy + r * Math.sin(angle);
+			if (i === 0) ctx.moveTo(x, y);
+			else ctx.lineTo(x, y);
 		}
-	}
-	return { width: size, height: size, data };
+		ctx.closePath();
+		ctx.fillStyle = fill;
+		ctx.fill();
+		ctx.lineWidth = border;
+		ctx.lineJoin = 'round';
+		ctx.strokeStyle = stroke;
+		ctx.stroke();
+	});
 }
 
 /** Os três ícones do tema, prontos para `addImage`. */
@@ -421,24 +472,18 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 		},
 		{
 			id: LAYER_CLUSTERS,
-			type: 'circle',
+			// Agrupamento = HEXÁGONO; ocorrência individual = QUADRADO (ADR-014).
+			// Hexágono é a forma canônica de agregação espacial, então a marca já diz
+			// "balde de várias" antes de qualquer legenda — e contra o quadrado ela
+			// se separa num relance, o que dois círculos não davam.
+			type: 'symbol',
 			source: SOURCE_POINTS,
 			filter: ['has', 'point_count'],
-			layout: hidden,
-			// Agrupamento = anel VAZADO com o número dentro. Ocorrência individual =
-			// ponto SÓLIDO pequeno. Antes as duas eram bolha cheia e só o tamanho
-			// separava, o que confundia — principalmente quando um agrupamento
-			// pequeno e uma ocorrência com mortes ficavam do mesmo tamanho.
-			//
-			// Vazado contra sólido é uma diferença de FORMA, que sobrevive ao
-			// daltonismo, ao zoom e à impressão em preto e branco; tamanho e cor
-			// sozinhos não sobrevivem a nenhum dos três.
-			paint: {
-				'circle-color': SURFACE[theme],
-				'circle-opacity': 0.92,
-				'circle-radius': clusterRadius(),
-				'circle-stroke-width': 2.5,
-				'circle-stroke-color': clusterColor(theme)
+			layout: {
+				...hidden,
+				'icon-image': clusterIcon(),
+				'icon-allow-overlap': true,
+				'icon-ignore-placement': true
 			}
 		},
 		{
@@ -449,6 +494,8 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 			layout: {
 				...hidden,
 				'text-field': ['get', 'point_count_abbreviated'],
+				'text-allow-overlap': true,
+				'text-ignore-placement': true,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 12
 			},

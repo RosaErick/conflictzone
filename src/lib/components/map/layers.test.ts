@@ -3,7 +3,8 @@ import { DENSITY_RAMP, SEVERITY, THERMAL } from '$lib/viz/colors';
 import {
 	CLUSTER_BREAKS,
 	LAYERS_BY_MODE,
-	clusterColor,
+	clusterColors,
+	clusterIcon,
 	clusterLegend,
 	clusterRadius,
 	densityLegendRows,
@@ -38,9 +39,11 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
 describe('agrupamentos', () => {
 	it('AC-4: a camada usa as quebras herdadas de 5 e 10', () => {
 		expect(CLUSTER_BREAKS).toEqual([5, 10]);
-		const color = clusterColor('light');
-		expect(color[3]).toBe(5);
-		expect(color[5]).toBe(10);
+		// A camada agora escolhe um HEXÁGONO por faixa (ADR-014); as quebras
+		// continuam sendo as mesmas, e a expressão tem que carregá-las.
+		const icon = clusterIcon();
+		expect(icon[3]).toBe(5);
+		expect(icon[5]).toBe(10);
 		const radius = clusterRadius();
 		expect(radius[3]).toBe(5);
 		expect(radius[5]).toBe(10);
@@ -54,20 +57,16 @@ describe('agrupamentos', () => {
 		]);
 	});
 
-	it('AC-5: legenda e camada de agrupamento usam os mesmos hex', () => {
-		const color = clusterColor('light');
-		for (const row of clusterLegend('light')) {
-			expect(color).toContain(row.color);
-			expect(DENSITY_RAMP.light).toContain(row.color);
-		}
+	it('AC-5: legenda e ícones de agrupamento saem das mesmas cores', () => {
+		const colors = clusterColors('light');
+		expect(clusterLegend('light').map((row) => row.color)).toEqual([...colors]);
+		for (const color of colors) expect(DENSITY_RAMP.light).toContain(color);
 	});
 
 	it('AC-5: a correspondência se mantém no tema escuro', () => {
-		const color = clusterColor('dark');
-		for (const row of clusterLegend('dark')) {
-			expect(color).toContain(row.color);
-			expect(DENSITY_RAMP.dark).toContain(row.color);
-		}
+		const colors = clusterColors('dark');
+		expect(clusterLegend('dark').map((row) => row.color)).toEqual([...colors]);
+		for (const color of colors) expect(DENSITY_RAMP.dark).toContain(color);
 	});
 });
 

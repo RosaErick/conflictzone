@@ -81,12 +81,7 @@
 		<Lede {lede} />
 	</section>
 
-	<!-- Âncora do dock: a barra de filtros se revela quando ESTE ponto sai da
-	     tela, ou seja, assim que o leitor passa do lede. Fica aqui e não depois do
-	     mapa para que quem está explorando o mapa já tenha o controle à mão. A
-	     ordem do documento (spec 00-shell AC-1) continua sendo lede → mapa →
-	     controles: a marcação do dock segue depois do mapa. -->
-	<div id="cz-dock-anchor" aria-hidden="true"></div>
+
 
 	<!-- Sem aria-label aqui: o próprio `Map.svelte` já é uma região nomeada, e
 	     duas regiões aninhadas com o mesmo nome viram duas entradas idênticas na
@@ -110,6 +105,9 @@
 	<!-- Uma barra só, que gruda no topo a partir daqui e acompanha o leitor pelo
 	     resto da página. Ver a nota em FilterDock.svelte para por que `sticky` e
 	     não `fixed`. -->
+	<!-- Sentinela do dock: fica logo acima dele para detectar o estado "grudado". -->
+	<div id="cz-dock-anchor" aria-hidden="true"></div>
+
 	<FilterDock
 		anchorId="cz-dock-anchor"
 		filters={filters.value}
