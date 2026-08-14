@@ -36,6 +36,15 @@
   CSS sem layer vence CSS em layer: `.maplibregl-map{position:relative}`
   sobrescrevia `.absolute` do Tailwind. Vale para o popup e os controles também
   — por isso o cromo deles é pintado fora de `@layer`.
+- **🐛 Data em UTC + hora local no mesmo registro.** `transformOccurrence`
+  (portado do React) montava `date` com `toISOString()` e `time` com
+  `toTimeString()`. O par não correspondia a instante nenhum: em São Paulo,
+  `2026-08-13T01:00:00Z` virava `2026-08-13 22:00` em vez de `2026-08-12 22:00`
+  — **um dia inteiro de erro** para toda ocorrência entre 21h e meia-noite, que
+  é a faixa de pico. Contaminava a tabela, o `filterByTimeOfDay` e a grade
+  hora×dia (a madrugada era empurrada para o dia seguinte). Corrigido para
+  componentes locais nos dois campos, e **mutation-testado**: reintroduzir a
+  mistura derruba 2 testes.
 - **Tokens de tema paralelos.** `--color-ink-dark` gerava um utilitário separado
   que ninguém usava; o tema escuro agora redefine os **mesmos** tokens.
 

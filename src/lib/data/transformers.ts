@@ -16,16 +16,41 @@ const REGION_COLORS = [
   'hsl(var(--chart-5))',
 ];
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
 /**
- * Transform API occurrence to frontend Incident model
+ * `ApiOccurrence` → `Incident`.
+ *
+ * ## Data e hora saem do MESMO fuso
+ *
+ * A versão portada do React fazia:
+ *
+ * ```
+ * date: dateObj.toISOString().split('T')[0]   // ← UTC
+ * time: dateObj.toTimeString().slice(0, 5)    // ← LOCAL
+ * ```
+ *
+ * ...e o par resultante não corresponde a instante nenhum. Para
+ * `2026-08-13T01:00:00Z` lido em São Paulo (UTC−3) isso exibia
+ * `2026-08-13 22:00`, quando o instante real é **12/08 às 22:00** — um dia
+ * inteiro de erro, e não num caso de borda exótico: acontece com toda
+ * ocorrência entre 21h e meia-noite, que é justamente a faixa de pico.
+ *
+ * O estrago passava da tabela: `filterByTimeOfDay` filtra por `time`, e
+ * `aggregateHourWeekday` remonta `date` + `time` para posicionar a célula da
+ * grade hora×dia. Ou seja, a figura "quando acontecem" empurrava a madrugada
+ * para o dia seguinte.
+ *
+ * Agora os dois campos vêm dos componentes **locais** do mesmo `Date`, que é a
+ * mesma convenção que `lib/data/heatmap.ts` já usava para ler de volta.
  */
 export function transformOccurrence(occurrence: ApiOccurrence): Incident {
   const dateObj = new Date(occurrence.date);
 
   return {
     id: occurrence.id,
-    date: dateObj.toISOString().split('T')[0], // YYYY-MM-DD
-    time: dateObj.toTimeString().slice(0, 5), // HH:mm
+    date: `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`,
+    time: `${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`,
     region: occurrence.city,
     neighborhood: occurrence.neighborhood,
     address: occurrence.address ?? '',

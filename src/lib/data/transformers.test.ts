@@ -72,3 +72,39 @@ describe("transformCityData", () => {
     expect(result[1].color).toBeTruthy();
   });
 });
+
+describe("data e hora no mesmo fuso", () => {
+  // A versão anterior montava `date` em UTC e `time` em local, e o par não
+  // correspondia a instante nenhum. Estes testes são independentes de fuso: em
+  // vez de fixar TZ, afirmam a *propriedade* — o par (date, time) tem que
+  // remontar o mesmo instante local de origem, em qualquer fuso.
+  it("não empurra a madrugada para o dia seguinte", () => {
+    // 01:00Z = 22:00 do dia ANTERIOR em São Paulo (UTC−3).
+    const incident = transformOccurrence({
+      ...occurrence,
+      date: "2026-08-13T01:00:00Z",
+    });
+    const asDate = new Date(`${incident.date}T${incident.time}`);
+    const real = new Date("2026-08-13T01:00:00Z");
+    // O par (date, time) tem que remontar o mesmo instante local de origem.
+    expect(asDate.getFullYear()).toBe(real.getFullYear());
+    expect(asDate.getMonth()).toBe(real.getMonth());
+    expect(asDate.getDate()).toBe(real.getDate());
+    expect(asDate.getHours()).toBe(real.getHours());
+  });
+
+  it("o par (date, time) sempre remonta o instante original", () => {
+    for (const iso of [
+      "2026-01-01T00:30:00Z",
+      "2026-06-15T12:00:00Z",
+      "2026-12-31T23:45:00Z",
+      "2026-08-13T02:59:00Z",
+    ]) {
+      const incident = transformOccurrence({ ...occurrence, date: iso });
+      const remounted = new Date(`${incident.date}T${incident.time}`);
+      const original = new Date(iso);
+      expect(remounted.getDate()).toBe(original.getDate());
+      expect(remounted.getHours()).toBe(original.getHours());
+    }
+  });
+});
