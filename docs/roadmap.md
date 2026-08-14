@@ -120,6 +120,9 @@ roda do mouse).
   ocorrência e a destaca com um anel no acento. Anel, e não troca de cor da
   marca: trocar a cor mentiria sobre a gravidade, que é o que a cor significa.
 - [x] **Seletor de basemap** (ADR-016) — Mínimo / Detalhado / OSM completo.
+- [x] **Cortina de comparação** (ADR-018) — período anterior à esquerda, atual à
+  direita, divisor arrastável e operável por teclado. Um mapa só, cortado por
+  meridiano, em vez das duas instâncias empilhadas da implementação clássica.
 - [x] **Lede rotativo** (ADR-017) — várias leituras do mesmo recorte, 4 s cada,
   pausável no próprio texto, com dissolvência.
 
@@ -136,10 +139,7 @@ roda do mouse).
   e degrada com mensagem visível quando ausente. **Decisão sua:** aceitar o risco
   de licença, pedir esclarecimento ao IPP, ou procurar outra fonte.
 - [ ] **Centroide de bairro pelo polígono** — depende do asset acima.
-- [ ] **Modo comparação com cortina** — dois períodos lado a lado com divisor
-  arrastável. Adiado por decisão: é o item mais caro do lote de enriquecimento
-  do mapa, e o lede já entrega a comparação em texto. **Gatilho:** demanda real
-  por comparar territórios, não só números.
+
 - [ ] **Export de imagem do mapa.** Exige `preserveDrawingBuffer: true`, que tem
   custo contínuo de performance. **Gatilho:** demanda real.
 - [ ] **Acessibilidade & i18n.** Strings PT-BR hardcoded. Adiado, como no React.

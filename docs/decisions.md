@@ -366,3 +366,55 @@ pode piscar, ou o leitor perde a âncora.
 hostil, e o controle tem que estar onde o olho já está. Com um ângulo só não há
 rotação nem botão — controle que não faz nada é pior que nenhum.
 `prefers-reduced-motion` desliga a alternância automática.
+
+
+---
+
+## ADR-018 — Cortina de comparação: um mapa só, cortado por meridiano
+
+**Decisão.** Um quarto modo (`comparar`) mostra o campo de calor do **período
+anterior** à esquerda e o do **período atual** à direita, separados por um
+divisor vertical arrastável.
+
+### Um mapa, não dois
+
+A implementação clássica de cortina (mapbox-gl-compare e afins) empilha **duas
+instâncias de mapa** e recorta a de cima com `clip-path`. Funciona, e custa um
+segundo contexto WebGL, um segundo conjunto de fontes e camadas, e sincronia de
+câmera entre os dois.
+
+Aqui não precisa. Em Web Mercator, **um meridiano é uma linha vertical na
+tela** — então a posição do divisor converte para uma longitude, e as duas
+camadas são filtradas por ela:
+
+```
+esquerda: ['<',  ['get','lng'], meridiano]   ← período anterior
+direita:  ['>=', ['get','lng'], meridiano]   ← período atual
+```
+
+Uma instância, um contexto WebGL, nenhuma sincronia. O preço é uma propriedade
+a mais no GeoJSON (`lng`), porque expressão de filtro do MapLibre não alcança a
+geometria da feature.
+
+O divisor é posição de **tela**, então o meridiano é recalculado no `move` e no
+`zoom`: a linha fica parada e o mapa desliza por baixo dela.
+
+### A rampa é a mesma nos dois lados
+
+Deliberado, e é o ponto que faz a feature funcionar. São a **mesma medida** em
+dois recortes de tempo; dar cores diferentes a cada lado transformaria
+comparação de **intensidade** em comparação de **matiz**, que o olho não faz.
+Quem separa os lados é o divisor e o rótulo — nunca a cor.
+
+### Teclado não é opcional
+
+Uma cortina só de arrastar exclui quem não usa mouse. O divisor é um
+`role="slider"` de verdade: setas movem 2%, `Page` move 10%, `Home`/`End` vão
+aos extremos, e o `aria-valuetext` diz a proporção em palavras — "42% do mapa
+mostrando Período anterior" —, porque "0.42" não significa nada para quem ouve.
+O alvo de toque tem 32 px de largura mesmo com a linha de 1 px.
+
+### Quando não há o que comparar
+
+Recorte sem início ou sem fim não tem período anterior. Nesse caso a cortina não
+aparece e o mapa diz o porquê, em vez de mostrar um divisor que não separa nada.

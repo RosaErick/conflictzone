@@ -44,9 +44,11 @@
 	import { familyIcons } from '$lib/viz/icons';
 	import { MAP_STYLES, type MapStyleKey } from '$lib/state/mapTheme.svelte';
 	import { createByNeighborhoodQuery, createMapPointsQuery } from '$lib/query/occurrences';
+	import { previousPeriodParams } from '$lib/data/filters';
 
 	import Legend from './Legend.svelte';
 	import Timeline from './Timeline.svelte';
+	import Curtain from './Curtain.svelte';
 	import PopupCard from './Popup.svelte';
 	import {
 		LAYERS_BY_MODE,
@@ -62,6 +64,9 @@
 		clusterIcons,
 		SOURCE_ANNOTATIONS,
 		LAYER_HIGHLIGHT,
+		LAYER_COMPARE_PREV,
+		LAYER_COMPARE_CURR,
+		SOURCE_HEAT_PREV,
 		toAnnotationsGeoJSON,
 		themePaint,
 		toHeatGeoJSON,
@@ -162,6 +167,9 @@
 	 */
 	let timeWindow = $state<{ initialdate: string; finaldate: string } | null>(null);
 
+	/** Posição do divisor da cortina, 0–1 da largura do mapa (modo comparar). */
+	let curtain = $state(0.5);
+
 	/**
 	 * Gravidades acesas na legenda. Conjunto cheio = tudo visível, que é o
 	 * estado inicial. O corte acontece no DADO (ver `filterBySeverity`), não na
@@ -183,6 +191,17 @@
 	const mapParams = $derived(timeWindow ? { ...params, ...timeWindow } : params);
 
 	const points = createMapPointsQuery(() => mapParams);
+
+	/**
+	 * Período imediatamente anterior, de mesma duração — o mesmo que o lede usa
+	 * para dizer "X% acima do período anterior". Só busca no modo comparar.
+	 */
+	const prevParams = $derived(previousPeriodParams(mapParams));
+	const prevPoints = createMapPointsQuery(
+		() => prevParams ?? mapParams,
+		() => displayMode === 'comparar' && prevParams !== null
+	);
+	const prevIncidents = $derived(transformOccurrences(prevPoints.data?.data ?? []));
 	// Sem bbox, de propósito: a densidade é da cidade inteira (AC-1, AC-2).
 	const density = createDensityQuery(
 		() => ({ ...mapParams, cell: cellForZoom(zoom) }),
@@ -354,7 +373,10 @@
 						persistMapState(displayMode, { center: [center.lng, center.lat], zoom });
 					}, VIEWPORT_DEBOUNCE_MS);
 				};
-				instance.on('moveend', persist);
+				// A cortina é uma posição de TELA; mover ou aproximar muda qual
+			// meridiano está sob ela.
+			instance.on('move', () => applyCurtain(instance));
+			instance.on('moveend', persist);
 				instance.on('zoomend', persist);
 			} catch (cause) {
 				console.error('Falha ao carregar o mapa:', cause);
@@ -402,6 +424,11 @@
 		instance.addSource(SOURCE_HEAT, {
 			type: 'geojson',
 			data: toHeatGeoJSON(incidents)
+		});
+
+		instance.addSource(SOURCE_HEAT_PREV, {
+			type: 'geojson',
+			data: toHeatGeoJSON(prevIncidents)
 		});
 
 		instance.addSource(SOURCE_ANNOTATIONS, {
@@ -475,6 +502,38 @@
 	$effect(() => {
 		if (!ready || !map) return;
 		setData(SOURCE_HEAT, toHeatGeoJSON(incidents));
+	});
+
+	// Campo de calor do período anterior (modo comparar).
+	$effect(() => {
+		if (!ready) return;
+		setData(SOURCE_HEAT_PREV, toHeatGeoJSON(prevIncidents));
+	});
+
+	/**
+	 * A cortina: converte a posição do divisor (0–1 da tela) para uma LONGITUDE e
+	 * filtra as duas camadas por ela.
+	 *
+	 * Em Web Mercator um meridiano é uma linha vertical na tela, então cortar por
+	 * longitude dá exatamente a cortina vertical que o leitor arrasta — sem um
+	 * segundo mapa empilhado, que custaria outro contexto WebGL.
+	 *
+	 * Recalcula também em `move`/`zoom`: o divisor fica parado na tela, e é o
+	 * meridiano que tem que acompanhar o mapa por baixo dele.
+	 */
+	function applyCurtain(instance: MapLibreMap) {
+		if (!instance.getLayer(LAYER_COMPARE_PREV)) return;
+		const width = instance.getCanvas().clientWidth;
+		const lng = instance.unproject([width * curtain, 0]).lng;
+		instance.setFilter(LAYER_COMPARE_PREV, ['<', ['get', 'lng'], lng] as never);
+		instance.setFilter(LAYER_COMPARE_CURR, ['>=', ['get', 'lng'], lng] as never);
+	}
+
+	$effect(() => {
+		curtain;
+		displayMode;
+		if (!ready || !map) return;
+		applyCurtain(map);
 	});
 
 	// Anel de destaque: acende só a ocorrência pedida pela tabela.
@@ -616,7 +675,8 @@
 	const modeLabels: { value: DisplayMode; label: string; hint: string }[] = [
 		{ value: 'pontos', label: 'Pontos', hint: 'Ocorrências e agrupamentos' },
 		{ value: 'heatmap', label: 'Densidade', hint: 'Concentração no território' },
-		{ value: 'coropletico', label: 'Bairros', hint: 'Ocorrências por bairro' }
+		{ value: 'coropletico', label: 'Bairros', hint: 'Ocorrências por bairro' },
+		{ value: 'comparar', label: 'Comparar', hint: 'Este período contra o anterior' }
 	];
 
 	const caption = $derived(
@@ -721,6 +781,25 @@
 		     just an empty frame. Sizing by height instead of by inset sidesteps
 		     the whole cascade fight. -->
 		<div bind:this={container} class="h-full w-full"></div>
+
+		{#if displayMode === 'comparar' && ready && !error}
+			{#if prevParams}
+				<Curtain
+					position={curtain}
+					onPositionChange={(value) => (curtain = value)}
+					leftLabel="Período anterior"
+					rightLabel="Período atual"
+				/>
+			{:else}
+				<!-- Sem período anterior comparável, a cortina não tem o que comparar.
+				     Dizer isso é melhor que mostrar um divisor que não separa nada. -->
+				<p
+					class="pointer-events-none absolute inset-x-0 top-3 mx-auto w-fit rounded-sm bg-surface/90 px-3 py-1.5 text-xs text-ink-muted"
+				>
+					Escolha um período com início e fim para comparar com o anterior.
+				</p>
+			{/if}
+		{/if}
 
 		{#if !ready && !error}
 			<p

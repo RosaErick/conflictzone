@@ -19,9 +19,9 @@ export const CELL_MAX = 0.05;
  * against it: a value the validator doesn't recognise makes `readMapPrefs()`
  * return `null`, which silently discards the stored **viewport** too.
  */
-export type MapMode = 'pontos' | 'heatmap' | 'coropletico';
+export type MapMode = 'pontos' | 'heatmap' | 'coropletico' | 'comparar';
 
-export const MAP_MODES = ['pontos', 'heatmap', 'coropletico'] as const;
+export const MAP_MODES = ['pontos', 'heatmap', 'coropletico', 'comparar'] as const;
 
 export function isValidMode(value: unknown): value is MapMode {
 	return typeof value === 'string' && (MAP_MODES as readonly string[]).includes(value);

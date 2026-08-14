@@ -40,6 +40,8 @@ import type { DisplayMode } from './mapState';
 export const SOURCE_POINTS = 'incidents';
 /** Pontos crus, sem cluster, só para o campo de calor. */
 export const SOURCE_HEAT = 'incidents-heat';
+/** Mesmo formato do `SOURCE_HEAT`, mas do período ANTERIOR — modo comparar. */
+export const SOURCE_HEAT_PREV = 'incidents-heat-prev';
 export const SOURCE_HOODS = 'neighborhoods';
 /** Rótulos editoriais dos bairros de topo, desenhados sobre o mapa. */
 export const SOURCE_ANNOTATIONS = 'annotations';
@@ -54,6 +56,8 @@ export const LAYER_HOODS_LINE_NODATA = 'neighborhoods-line-nodata';
 export const LAYER_ANNOTATIONS = 'annotations-label';
 /** Anel de destaque em volta da ocorrência vinda da tabela. */
 export const LAYER_HIGHLIGHT = 'highlight-ring';
+export const LAYER_COMPARE_PREV = 'compare-prev';
+export const LAYER_COMPARE_CURR = 'compare-curr';
 
 /** Quebras de agrupamento herdadas do mapa React (AC-4). */
 export const CLUSTER_BREAKS = [5, 10] as const;
@@ -490,7 +494,10 @@ export function toHeatGeoJSON(incidents: readonly Incident[]) {
 			.filter((i) => Number.isFinite(i.longitude) && Number.isFinite(i.latitude))
 			.map((i) => ({
 				type: 'Feature' as const,
-				properties: {},
+				// A longitude vira PROPRIEDADE porque é assim que a cortina corta:
+				// o divisor é um meridiano, e o filtro compara `lng` com ele. Uma
+				// expressão de filtro não alcança a geometria da feature.
+				properties: { lng: i.longitude },
 				geometry: { type: 'Point' as const, coordinates: [i.longitude, i.latitude] }
 			}))
 	};
@@ -514,7 +521,8 @@ export interface LayerSpec {
 export const LAYERS_BY_MODE: Record<DisplayMode, string[]> = {
 	pontos: [LAYER_CLUSTERS, LAYER_CLUSTER_COUNT, LAYER_POINTS, LAYER_ANNOTATIONS, LAYER_HIGHLIGHT],
 	heatmap: [LAYER_HEATMAP, LAYER_ANNOTATIONS],
-	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA]
+	coropletico: [LAYER_HOODS_FILL, LAYER_HOODS_LINE, LAYER_HOODS_LINE_NODATA],
+	comparar: [LAYER_COMPARE_PREV, LAYER_COMPARE_CURR]
 };
 
 /** Ordem importa: o coroplético é fundo, não marca — entra primeiro. */
@@ -591,6 +599,49 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 				'text-color': INK[theme],
 				'text-halo-color': SURFACE[theme],
 				'text-halo-width': 2
+			}
+		},
+		{
+			// --- Cortina de comparação (ADR-018) ---------------------------------
+			//
+			// Dois campos de calor do MESMO indicador, em períodos diferentes,
+			// separados por um meridiano móvel. Esquerda = período anterior,
+			// direita = período atual: a leitura esquerda→direita é passado→presente.
+			//
+			// **A rampa é a MESMA nos dois lados**, de propósito. São a mesma
+			// medida; dar cores diferentes a cada lado transformaria comparação de
+			// intensidade em comparação de matiz, que o olho não faz. Quem separa
+			// os lados é o divisor e o rótulo, não a cor.
+			//
+			// O corte é por `lng` porque em Web Mercator um meridiano é uma linha
+			// VERTICAL na tela — então filtrar por longitude dá exatamente a cortina
+			// vertical que o leitor arrasta, sem precisar de um segundo mapa
+			// empilhado (que custaria um segundo contexto WebGL).
+			id: LAYER_COMPARE_PREV,
+			type: 'heatmap',
+			source: SOURCE_HEAT_PREV,
+			filter: ['<', ['get', 'lng'], 180],
+			layout: hidden,
+			paint: {
+				'heatmap-weight': heatmapWeight(),
+				'heatmap-intensity': heatmapIntensity(),
+				'heatmap-color': heatmapColor(theme),
+				'heatmap-radius': heatmapRadius(),
+				'heatmap-opacity': 0.65
+			}
+		},
+		{
+			id: LAYER_COMPARE_CURR,
+			type: 'heatmap',
+			source: SOURCE_HEAT,
+			filter: ['>=', ['get', 'lng'], -180],
+			layout: hidden,
+			paint: {
+				'heatmap-weight': heatmapWeight(),
+				'heatmap-intensity': heatmapIntensity(),
+				'heatmap-color': heatmapColor(theme),
+				'heatmap-radius': heatmapRadius(),
+				'heatmap-opacity': 0.65
 			}
 		},
 		{
