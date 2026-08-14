@@ -41,12 +41,25 @@
 	let { lede, stats = null }: Props = $props();
 
 	const ROTATION_MS = 4000;
+	/**
+	 * A troca é sequencial, não sobreposta: apaga, troca, acende. Só existe UM
+	 * complemento no DOM a cada instante.
+	 *
+	 * Cross-fade com os dois presentes exigiria tirá-los do fluxo, e o
+	 * complemento é texto **inline** no meio da frase — sobrepor faria a linha
+	 * saltar de largura no meio da leitura. Apagar antes de trocar custa ~200 ms
+	 * e não mexe em uma vírgula do layout.
+	 */
+	const FADE_OUT_MS = 220;
+	const FADE_IN_MS = 300;
 
 	const angles = $derived(buildAngles({ lede, stats }));
 	const rotates = $derived(angles.length > 1);
 
 	let index = $state(0);
 	let paused = $state(false);
+	/** `false` durante a troca — é o que dispara o apagar/acender. */
+	let visible = $state(true);
 
 	// Recorte novo → volta ao ângulo principal. Sem isto, trocar de filtro
 	// deixaria a manchete abrindo por "12 mortes no período", que é um recorte do
@@ -57,11 +70,32 @@
 	});
 
 	$effect(() => {
-		if (!rotates || paused || prefersReducedMotion()) return;
+		if (!rotates || paused) return;
+
+		// Movimento reduzido: troca seca, sem fade. Quem pede menos movimento não
+		// quer dissolvência — quer o texto trocando e pronto.
+		if (prefersReducedMotion()) {
+			const id = setInterval(() => {
+				index = (index + 1) % angles.length;
+			}, ROTATION_MS);
+			return () => clearInterval(id);
+		}
+
+		let swap: ReturnType<typeof setTimeout>;
 		const id = setInterval(() => {
-			index = (index + 1) % angles.length;
+			visible = false;
+			swap = setTimeout(() => {
+				index = (index + 1) % angles.length;
+				visible = true;
+			}, FADE_OUT_MS);
 		}, ROTATION_MS);
-		return () => clearInterval(id);
+
+		return () => {
+			clearInterval(id);
+			clearTimeout(swap);
+			// Sair do ciclo com o texto apagado deixaria a frase pela metade.
+			visible = true;
+		};
 	});
 
 	const current = $derived<LedeAngle | undefined>(angles[index]);
@@ -84,7 +118,15 @@
 			nenhuma ocorrência registrada no recorte.
 		{:else}
 			<strong class="figure font-semibold">{nf.format(l.magnitude.count)}</strong>
-			{plural(l.magnitude.count, 'ocorrência', 'ocorrências')} no Rio de Janeiro{#if current}{#if current.tail.kind === 'variacao'},
+			{plural(l.magnitude.count, 'ocorrência', 'ocorrências')} no Rio de Janeiro{#if current}<!--
+					--><span
+						class="lede-tail"
+						style:opacity={visible ? '1' : '0'}
+						style:filter={visible ? 'none' : 'blur(2px)'}
+						style:transition={prefersReducedMotion()
+							? 'none'
+							: `opacity ${visible ? FADE_IN_MS : FADE_OUT_MS}ms ease, filter ${visible ? FADE_IN_MS : FADE_OUT_MS}ms ease`}
+					>{#if current.tail.kind === 'variacao'},
 					<strong class="figure font-semibold">{current.tail.percent}%</strong>
 					{current.tail.direction} do período anterior{:else if current.tail.kind === 'mortes'},
 					<strong class="figure font-semibold">{nf.format(current.tail.count)}</strong>
@@ -95,7 +137,7 @@
 					<strong class="figure font-semibold">{current.tail.percent}%</strong> delas{:else if current.tail.kind === 'concentracao'}, e
 					<strong class="font-semibold">{current.tail.neighborhood}</strong> concentra
 					<strong class="figure font-semibold">{Math.round(current.tail.share * 100)}%</strong
-					>{/if}{/if}.
+					>{/if}</span>{/if}.
 		{/if}
 	</p>
 
@@ -138,3 +180,14 @@
 		<div>{@render content(lede)}</div>
 	{/if}
 {/if}
+
+<style>
+	/* `inline` de propósito: o complemento faz parte da frase e tem que poder
+	   quebrar linha junto com ela. `inline-block` daria transform de graça, mas
+	   transformaria o trecho num bloco indivisível que estoura a medida. Por
+	   isso a animação é só opacidade + desfoque, que funcionam em elemento
+	   inline. */
+	.lede-tail {
+		display: inline;
+	}
+</style>
