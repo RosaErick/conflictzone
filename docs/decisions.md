@@ -221,22 +221,30 @@ Critérios exatos em `docs/specs/01-lede/spec.md`.
 
 ---
 
-## ADR-012 — Dock de filtros: `sticky`, não `fixed`; uma instância, não duas
+## ADR-012 — Dock de filtros: `fixed` revelado, uma instância, não duas
 
-**Decisão.** Os controles de recorte vivem numa barra única que nasce **depois do
-mapa** e passa a acompanhar o leitor a partir dali (`position: sticky`).
+**Decisão.** Os controles de recorte vivem numa barra única, `position: fixed`,
+que nasce **escondida** e se revela assim que o leitor passa do lede. Dali em
+diante fica no topo da janela até o fim da página.
 
-**Por que não `fixed`.** `fixed` tira a barra do fluxo e ela flutua já na
-primeira dobra, acima do lede e do mapa. Isso quebra o AC-1 da spec `00-shell`,
-que exige o achado antes do controle — uma página que abre com filtros é um
-console, e a ADR-001 decidiu não ser um. `sticky` preserva a ordem do documento
-**e** dá o comportamento pedido: quem chega lê o achado; quem está trabalhando
-nas figuras e na tabela tem o controle sempre à mão.
+**Primeiro tentei `sticky`, e estava errado.** `sticky` preserva a ordem do
+documento de graça, o que parecia resolver o AC-1 do `00-shell`. Mas tem um
+buraco de UX que a medição não pega: a barra só passa a existir depois que o
+leitor rola *até ela*. Quem está no mapa não a tem; quem volta ao topo a perde.
+E, por ocupar o lugar dela no fluxo, ainda abre um vão no layout.
 
-**Armadilha registrada.** `sticky` só viaja dentro do **pai**. Envolver o dock
-numa `<div>` de espaçamento dá a ele um pai da altura dele mesmo, e ele rola para
-fora na primeira dobra sem erro nenhum. O dock tem que ser filho direto do
-`<main>`, e a margem mora nele.
+**`fixed` não quebra o AC-1**, que fala de *ordem do documento*: a marcação do
+dock continua vindo depois do mapa. `fixed` muda onde a barra é pintada, não onde
+ela está no documento — e o espírito do critério (o achado antes do controle)
+fica intacto porque ela nasce escondida e só aparece depois do lede.
+
+A revelação usa `IntersectionObserver` sobre uma âncora de altura zero, não um
+listener de `scroll`: o observer não roda a cada quadro de rolagem.
+
+**Armadilha do `sticky`, registrada para quem tentar de novo.** `sticky` só viaja
+dentro do **pai**. Envolvê-lo numa `<div>` de espaçamento dá a ele um pai da
+altura dele mesmo, e ele rola para fora sem erro nenhum — parece "não funciona",
+e o CSS está correto.
 
 **Uma instância.** Antes os controles apareciam duas vezes (abaixo do mapa e
 acima da tabela). Duas vistas do mesmo estado funcionam, mas dobram o ruído e a
@@ -265,16 +273,26 @@ pergunta.
 
 ---
 
-## ADR-014 — Agrupamento é anel; ocorrência é ponto
+## ADR-014 — Agrupamento é anel; ocorrência é quadrado
 
 **Decisão.** Agrupamento = círculo **vazado** com o número dentro. Ocorrência
-individual = disco **sólido** pequeno.
+individual = **quadrado** sólido.
 
-**Contexto.** As duas eram bolha cheia e só o tamanho separava — um agrupamento
-pequeno e uma ocorrência com mortes ficavam quase idênticos. Vazado contra
-sólido é diferença de **forma**, que sobrevive ao daltonismo, ao zoom e à
-impressão em preto e branco; tamanho e cor sozinhos não sobrevivem a nenhum dos
-três. A legenda repete a forma, não só a cor.
+**Contexto.** As duas eram bolha cheia e só o tamanho separava. Vazado contra
+sólido já ajudava, mas **dois círculos ainda pedem comparação**: o leitor tem que
+olhar preenchimento e diâmetro para decidir o que é o quê. Círculo contra
+quadrado se resolve num relance.
+
+Forma sobrevive ao daltonismo, ao zoom e à impressão em preto e branco; tamanho e
+cor sozinhos não sobrevivem a nenhum dos três. A legenda repete a forma, não só a
+cor.
+
+**Custo técnico assumido.** A camada `circle` do MapLibre só desenha círculo,
+então a ocorrência individual virou uma camada `symbol` com ícones gerados em
+runtime e registrados por `addImage` — três imagens pré-coloridas (uma por
+gravidade), regeradas na troca de tema porque `setStyle` limpa o registro.
+Pré-coloridas e não SDF tingida por expressão: SDF suaviza a borda e come
+justamente o canto, que aqui é a informação.
 
 **Efeito colateral registrado.** Como a cor do agrupamento virou traço de 2.5 px,
 os degraus da rampa subiram de `1 · 3 · 4` para `2 · 3 · 4`: preenchimento

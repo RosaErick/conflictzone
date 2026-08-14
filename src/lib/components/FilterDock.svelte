@@ -1,63 +1,103 @@
 <script lang="ts">
 	/**
-	 * O dock de filtros: uma barra que gruda no topo e segue o leitor.
+	 * O dock de filtros: uma barra que se revela ao passar do mapa e daí em diante
+	 * fica **sempre** na tela.
 	 *
-	 * ## Por que `sticky` e não `fixed`
+	 * ## Por que `fixed` revelado, e não `sticky`
 	 *
-	 * `fixed` tiraria a barra do fluxo e ela flutuaria já na primeira dobra —
-	 * acima do lede e do mapa. Isso quebra a spec 00-shell AC-1, que exige o
-	 * achado antes do controle: uma página que abre com filtros é um console, e
-	 * este projeto decidiu não ser um (ADR-001).
+	 * `sticky` funciona, mas tem um buraco de UX que a medição não pega: a barra
+	 * só passa a existir depois que o leitor rola *até ela*. Quem está no mapa não
+	 * a tem; quem volta para o topo a perde. E, por ocupar o lugar dela no fluxo,
+	 * ainda abre um vão no layout.
 	 *
-	 * `sticky` mantém a ordem do documento — o dock nasce no lugar dele, depois do
-	 * mapa — e só passa a acompanhar quando o leitor desce. Ou seja: quem chega lê
-	 * o achado; quem está trabalhando nas figuras e na tabela tem o controle
-	 * sempre à mão, sem rolar de volta. É o comportamento pedido, sem abrir mão
-	 * da ordem.
+	 * `fixed` + revelação resolve os dois: a barra nasce escondida enquanto o
+	 * leitor está no lede, e a partir dali fica colada no topo até o fim da
+	 * página — inclusive enquanto ele explora o mapa.
+	 *
+	 * **Isso não quebra o AC-1 da spec `00-shell`**, que fala de *ordem do
+	 * documento*: a marcação do dock continua vindo depois do mapa, e é isso que
+	 * o critério exige. `fixed` muda onde a barra é pintada, não onde ela está no
+	 * documento — e o espírito do critério (o achado antes do controle) fica
+	 * intacto justamente porque ela nasce escondida.
+	 *
+	 * A revelação usa `IntersectionObserver` sobre uma âncora de altura zero, não
+	 * um listener de `scroll`: o observer não roda a cada quadro de rolagem.
 	 *
 	 * ## Uma barra só
 	 *
 	 * Antes os controles apareciam duas vezes (abaixo do mapa e acima da tabela).
 	 * Duas vistas do mesmo estado funcionam, mas dobram o ruído e a área de erro.
-	 * Aqui é uma instância só que acompanha.
 	 *
-	 * ## Compacto quando grudado
+	 * ## Compacto por decisão
 	 *
-	 * O período fica sempre visível (é o filtro mais trocado) e os outros quatro
-	 * entram numa revelação. Assim a barra ocupa **uma linha** no estado normal:
-	 * grudada no topo, uma barra que quebra em três linhas cobriria justamente o
-	 * conteúdo que o leitor está tentando ler.
+	 * O período fica sempre visível (é o mais trocado) e os outros quatro entram
+	 * numa revelação. A barra ocupa **uma linha**: flutuando sobre o conteúdo,
+	 * uma barra de três linhas cobriria justamente o que se está lendo.
 	 */
 	import DateRange from './DateRange.svelte';
 	import Filters, { activeCount } from './Filters.svelte';
 	import { defaultFilters, type FilterState } from '$lib/data/filters';
+	import { prefersReducedMotion } from './map/mapState';
 
 	interface Props {
+		/**
+		 * Id do elemento que dispara a revelação. A barra aparece quando ele sai
+		 * por cima da janela. Fica logo abaixo do **lede**, e não do mapa: assim
+		 * quem está explorando o mapa já tem o controle na mão, e o achado
+		 * continua sendo a primeira coisa lida.
+		 */
+		anchorId?: string;
 		filters: FilterState;
 		onChange: (next: FilterState) => void;
 		types: string[];
 		typesLoading?: boolean;
 	}
 
-	let { filters, onChange, types, typesLoading = false }: Props = $props();
+	let { anchorId, filters, onChange, types, typesLoading = false }: Props = $props();
 
 	let open = $state(false);
+	let shown = $state(false);
+	let anchor: HTMLDivElement | undefined = $state();
+
 	const count = $derived(activeCount(filters));
-	const dirty = $derived(count > 0);
+
+	$effect(() => {
+		const target = (anchorId && document.getElementById(anchorId)) || anchor;
+		if (!target) return;
+		// A barra aparece quando a âncora sai por CIMA da janela. `rootMargin`
+		// negativo no topo faz a troca acontecer um pouco antes, para a barra não
+		// piscar exatamente na fronteira.
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				shown = !entry.isIntersecting && entry.boundingClientRect.top < 0;
+			},
+			{ rootMargin: '-8px 0px 0px 0px', threshold: 0 }
+		);
+		observer.observe(target);
+		return () => observer.disconnect();
+	});
+
+	// Fechar a revelação ao esconder a barra evita reaparecer com o painel aberto.
+	$effect(() => {
+		if (!shown) open = false;
+	});
 </script>
 
-<!-- `top-2` deixa um respiro entre a barra e a borda da janela, para ela ler
-     como algo *sobre* a página e não como uma faixa colada nela.
+<!-- Âncora de reserva: usada quando a rota não informa `anchorId`. Altura zero,
+     sem conteúdo — não empurra nada. -->
+<div bind:this={anchor} aria-hidden="true"></div>
 
-     ⚠️ Este elemento tem que ser **filho direto do `<main>`**. `sticky` só viaja
-     dentro do próprio pai: envolvê-lo numa `<div>` de espaçamento dá a ele um
-     pai com a altura dele mesmo, e aí ele rola para fora na primeira dobra em
-     vez de grudar. Por isso a margem de topo mora aqui, e não num invólucro. -->
-<div class="sticky top-2 z-30 mt-10">
+<div
+	class="pointer-events-none fixed inset-x-0 top-0 z-40 px-4 sm:px-6"
+	style:transition={prefersReducedMotion() ? 'none' : 'opacity 180ms ease, transform 180ms ease'}
+	style:opacity={shown ? '1' : '0'}
+	style:transform={shown ? 'translateY(0.5rem)' : 'translateY(-0.75rem)'}
+	style:visibility={shown ? 'visible' : 'hidden'}
+>
 	<div
-		class="border border-rule bg-surface px-3 py-2.5"
+		class="pointer-events-auto mx-auto max-w-6xl border border-rule bg-surface px-3 py-2.5"
 		style:border-radius="var(--radius-md)"
-		style:box-shadow="0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.18)"
+		style:box-shadow="0 1px 2px rgb(0 0 0 / 0.05), 0 10px 28px -14px rgb(0 0 0 / 0.28)"
 	>
 		<div class="flex flex-wrap items-center gap-2.5">
 			<span class="eyebrow hidden sm:inline">Recorte</span>
@@ -89,13 +129,13 @@
 					stroke-linejoin="round"
 					aria-hidden="true"
 					style:transform={open ? 'rotate(180deg)' : 'none'}
-					style:transition="transform 160ms ease"
+					style:transition={prefersReducedMotion() ? 'none' : 'transform 160ms ease'}
 				>
 					<path d="m6 9 6 6 6-6" />
 				</svg>
 			</button>
 
-			{#if dirty}
+			{#if count > 0}
 				<button
 					type="button"
 					class="cursor-pointer border-0 bg-transparent text-sm text-ink-faint transition-colors hover:text-ink"

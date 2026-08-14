@@ -137,6 +137,86 @@ export function severityLegend(mode: Mode = 'light'): LegendRow[] {
 	return severityLegendFromPalette(mode);
 }
 
+// --- Ícone quadrado da ocorrência individual -------------------------------
+//
+// A camada `circle` do MapLibre só desenha círculo. Para a ocorrência individual
+// ser **quadrada** — e portanto distinguível do anel do agrupamento por FORMA, e
+// não só por preenchimento — ela vira uma camada `symbol` com ícones gerados em
+// tempo de execução e registrados por `map.addImage`.
+//
+// Três imagens pré-coloridas (uma por gravidade) em vez de uma SDF tingida por
+// expressão: SDF suaviza a borda e come justamente o canto, que é a informação
+// aqui. Imagem crua sai com o quadrado nítido.
+
+export const ICON_BY_SEVERITY = {
+	fatal: 'cz-sq-fatal',
+	injury: 'cz-sq-injury',
+	none: 'cz-sq-none'
+} as const;
+
+/** Resolve qualquer notação CSS de cor para [r,g,b] com um canvas de 1×1. */
+function toRGB(color: string): [number, number, number] {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 1;
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return [0, 0, 0];
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+	const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+	return [r, g, b];
+}
+
+/**
+ * Quadrado sólido com contorno, como imagem crua RGBA.
+ *
+ * `size` é em pixels de imagem; com `pixelRatio: 2` no `addImage` o mapa desenha
+ * na metade disso, então a marca sai nítida em tela retina.
+ */
+export function squareIcon(fill: string, stroke: string, size = 20, border = 3) {
+	const [fr, fg, fb] = toRGB(fill);
+	const [sr, sg, sb] = toRGB(stroke);
+	const data = new Uint8ClampedArray(size * size * 4);
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			const edge = x < border || y < border || x >= size - border || y >= size - border;
+			const i = (y * size + x) * 4;
+			data[i] = edge ? sr : fr;
+			data[i + 1] = edge ? sg : fg;
+			data[i + 2] = edge ? sb : fb;
+			data[i + 3] = 255;
+		}
+	}
+	return { width: size, height: size, data };
+}
+
+/** Os três ícones do tema, prontos para `addImage`. */
+export function severityIcons(mode: Mode) {
+	const s = SEVERITY[mode];
+	const stroke = SURFACE[mode];
+	return [
+		[ICON_BY_SEVERITY.fatal, squareIcon(s.fatal, stroke)],
+		[ICON_BY_SEVERITY.injury, squareIcon(s.injury, stroke)],
+		[ICON_BY_SEVERITY.none, squareIcon(s.none, stroke)]
+	] as const;
+}
+
+/** Qual ícone cada ocorrência usa — mesma classificação de `severityColor`. */
+export function severityIcon(): unknown[] {
+	return [
+		'case',
+		['>', ['get', 'fatalities'], 0],
+		ICON_BY_SEVERITY.fatal,
+		['>', ['get', 'injuries'], 0],
+		ICON_BY_SEVERITY.injury,
+		ICON_BY_SEVERITY.none
+	];
+}
+
+/** Gravidade também cresce em tamanho — cor nunca é o único indicador. */
+export function severityIconSize(): unknown[] {
+	return ['case', ['>', ['get', 'fatalities'], 0], 1, ['>', ['get', 'injuries'], 0], 0.82, 0.66];
+}
+
 // --- Densidade ------------------------------------------------------------
 
 /**
@@ -382,15 +462,21 @@ export function mapLayers(theme: Mode = 'light'): LayerSpec[] {
 		},
 		{
 			id: LAYER_POINTS,
-			type: 'circle',
+			// `symbol`, não `circle`: a ocorrência individual é um QUADRADO, para não
+			// ser confundida com o anel do agrupamento. Círculo contra círculo obriga
+			// o leitor a comparar preenchimento e tamanho; quadrado contra anel se
+			// resolve num relance (ADR-014).
+			type: 'symbol',
 			source: SOURCE_POINTS,
 			filter: ['!', ['has', 'point_count']],
-			layout: hidden,
-			paint: {
-				'circle-color': severityColor(theme),
-				'circle-radius': severityRadius(),
-				'circle-stroke-width': 1,
-				'circle-stroke-color': SURFACE[theme]
+			layout: {
+				...hidden,
+				'icon-image': severityIcon(),
+				'icon-size': severityIconSize(),
+				// Sem isto o MapLibre esconde ícones que se tocam, e ocorrências
+				// próximas — o caso comum aqui — sumiriam do mapa.
+				'icon-allow-overlap': true,
+				'icon-ignore-placement': true
 			}
 		}
 	];

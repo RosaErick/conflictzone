@@ -31,7 +31,7 @@
 {/snippet}
 
 <!-- A legenda repete a FORMA da marca, não só a cor: anel vazado para
-     agrupamento, disco sólido para ocorrência individual. Uma legenda que
+     agrupamento, quadrado sólido para ocorrência individual. Uma legenda que
      mostra dois quadradinhos iguais para duas marcas diferentes é uma legenda
      que mente — e era exatamente a confusão relatada. -->
 {#snippet ringSwatch(color: string)}
@@ -43,10 +43,12 @@
 	></span>
 {/snippet}
 
-{#snippet dotSwatch(color: string)}
+{#snippet squareSwatch(color: string)}
 	<span
-		class="inline-block size-2.5 shrink-0 rounded-full"
+		class="inline-block size-2.5 shrink-0"
 		style:background-color={color}
+		style:outline="1.5px solid var(--color-surface)"
+		style:outline-offset="-1.5px"
 		aria-hidden="true"
 	></span>
 {/snippet}
@@ -65,9 +67,9 @@
 	</li>
 {/snippet}
 
-{#snippet dotRow(label: string, color: string)}
+{#snippet squareRow(label: string, color: string)}
 	<li class="flex items-center gap-1.5">
-		{@render dotSwatch(color)}
+		{@render squareSwatch(color)}
 		<span>{label}</span>
 	</li>
 {/snippet}
@@ -101,10 +103,10 @@
 			</ul>
 		</div>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-			<span class="text-ink dark:text-ink-dark">Ocorrência individual <span class="text-ink-faint">(ponto)</span></span>
+			<span class="text-ink dark:text-ink-dark">Ocorrência individual <span class="text-ink-faint">(quadrado)</span></span>
 			<ul class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#each severityLegend(theme) as item (item.label)}
-					{@render dotRow(item.label, item.color)}
+					{@render squareRow(item.label, item.color)}
 				{/each}
 			</ul>
 		</div>

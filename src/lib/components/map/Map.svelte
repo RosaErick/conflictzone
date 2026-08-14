@@ -53,6 +53,7 @@
 		SOURCE_HOODS,
 		SOURCE_POINTS,
 		mapLayers,
+		severityIcons,
 		themePaint,
 		toHeatGeoJSON,
 		toPointsGeoJSON
@@ -325,7 +326,22 @@
 		};
 	});
 
+	/**
+	 * Registra os ícones quadrados da ocorrência individual.
+	 *
+	 * Tem que rodar ANTES de adicionar a camada `symbol` que os referencia, e de
+	 * novo a cada troca de tema — as cores mudam, e `setStyle` limpa o registro
+	 * de imagens junto com as camadas.
+	 */
+	function ensureIcons(instance: MapLibreMap, mode: Mode) {
+		for (const [id, image] of severityIcons(mode)) {
+			if (instance.hasImage(id)) instance.removeImage(id);
+			instance.addImage(id, image, { pixelRatio: 2 });
+		}
+	}
+
 	function addSourcesAndLayers(instance: MapLibreMap) {
+		ensureIcons(instance, theme);
 		instance.addSource(SOURCE_POINTS, {
 			type: 'geojson',
 			data: toPointsGeoJSON(incidents),
@@ -495,6 +511,7 @@
 			closePopup();
 			instance.setStyle(MAP_STYLES[next]);
 			instance.once('styledata', () => {
+				// `addSourcesAndLayers` já chama `ensureIcons` com o tema corrente.
 				addSourcesAndLayers(instance);
 				// As fontes voltam vazias; reempurrar aqui evita o mapa piscar sem
 				// dado enquanto os efeitos acima não reagem.
