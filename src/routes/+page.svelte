@@ -78,7 +78,7 @@
 	     de leitura própria (o resto da página é largo por causa do mapa e das
 	     figuras, mas uma frase em 6xl seria ilegível). -->
 	<section aria-label="Resumo do período">
-		<Lede {lede} />
+		<Lede {lede} stats={stats.data} />
 	</section>
 
 

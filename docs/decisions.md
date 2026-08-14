@@ -299,3 +299,70 @@ justamente o canto, que aqui é a informação.
 **Efeito colateral registrado.** Como a cor do agrupamento virou traço de 2.5 px,
 os degraus da rampa subiram de `1 · 3 · 4` para `2 · 3 · 4`: preenchimento
 perdoa cor pálida, contorno não.
+
+
+---
+
+## ADR-015 — Ícone por família de tipo; 18 tipos viram 5
+
+**Decisão.** A ocorrência individual é desenhada com um ícone da **família** do
+tipo (polícia · confronto · roubo · bala perdida · outros), mantendo a **cor**
+por gravidade. Forma diz o que houve; cor diz quão grave.
+
+**Por que não os 18 tipos.** A API devolve 18. O custo computacional de 54
+ícones (18 × 3) seria irrelevante — cerca de 1 MB de `ImageData` e ~35 ms de
+canvas, uma vez. O custo é **cognitivo**: o limite útil de símbolos categóricos
+distinguíveis é ~5–7. Dezoito viram uma legenda que ninguém lê. O tipo exato
+continua no popup, a um clique.
+
+**Duas legendas pequenas, não uma de quinze.** Cinco formas + três cores é
+legível; quinze combinações não seriam.
+
+**Detalhes que importam.** A família é classificada **uma vez**, ao montar o
+GeoJSON — não numa expressão de paint, que o MapLibre reavalia por feature. A
+expressão é `match` (lookup) e não `case` encadeado (avaliação sequencial).
+Colisão de símbolos fica desligada (`icon-allow-overlap`), que é a parte cara de
+uma camada `symbol`.
+
+**Sem porta de zoom.** Foi decisão explícita do usuário: ícone sempre que a
+marca for individual, não só a partir de z13.
+
+---
+
+## ADR-016 — Basemap escolhível, todos keyless
+
+**Decisão.** Três opções, todas do OpenFreeMap: **Mínimo** (`positron`/`dark`),
+**Detalhado** (`liberty`), **OSM completo** (`bright`). Padrão: mínimo.
+
+**MapTiler está fora por medição, não por gosto**: responde **403 sem chave** —
+é serviço pago, e custo R$0 é lei (ADR-005).
+
+**O padrão continua mínimo de propósito.** `positron` tem 55 camadas contra 119
+do `bright`. Cartografia editorial usa basemap pobre para o dado saltar; um mapa
+bonito sozinho compete com os pontos. Quem quiser o OSM completo escolhe.
+
+Custo de implementação: quase zero. A máquina de `setStyle` + reconstrução de
+fontes, camadas e ícones no `styledata` já existia por causa do tema do mapa.
+
+---
+
+## ADR-017 — Lede rotativo: mesma geração, mais leituras
+
+**Decisão.** Quando o recorte sustenta mais de uma leitura, a manchete alterna
+entre elas a cada 4 s. Clicar no lede pausa.
+
+**O que NÃO mudou.** `buildLede()` continua sendo a função pura que decide o que
+pode ser afirmado e o que tem que calar, com os mesmos pisos (ADR-011).
+`buildAngles()` não inventa afirmação: monta ângulos a partir de números que já
+vieram de `/stats/`, e cada ângulo tem **piso próprio** — 5 mortes, 5 feridos,
+25% de presença policial. Ângulo sem base não entra; não vira campo vazio
+piscando.
+
+**A abertura é fixa.** "Nos últimos 32 dias: 30 ocorrências no Rio de Janeiro"
+se repete em todos os ângulos; só o complemento muda. O número principal não
+pode piscar, ou o leitor perde a âncora.
+
+**Pausa no próprio texto.** Um texto que se troca sozinho enquanto se lê é
+hostil, e o controle tem que estar onde o olho já está. Com um ângulo só não há
+rotação nem botão — controle que não faz nada é pior que nenhum.
+`prefers-reduced-motion` desliga a alternância automática.
