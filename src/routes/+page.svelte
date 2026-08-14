@@ -18,7 +18,9 @@
 		createPreviousStatsQuery,
 		createByNeighborhoodQuery
 	} from '$lib/query/stats';
-	import { filtersToApiParams } from '$lib/data/filters';
+	import { filtersToApiParams, previousPeriodParams } from '$lib/data/filters';
+	import { normalizePeriod } from '$lib/data/comparison';
+	import { goto } from '$app/navigation';
 	import { resolveDataState } from '$lib/data/dataState';
 	import { buildLede } from '$lib/data/lede';
 
@@ -47,10 +49,69 @@
 	let focusPoint = $state<{ lng: number; lat: number } | null>(null);
 	let highlightId = $state<string | null>(null);
 
-	// Os dois períodos da comparação. Vivem na rota porque são recorte, não
-	// estado interno do mapa — e um dia viram deep-link como os filtros.
-	let compareA = $state<{ initialdate: string; finaldate: string } | null>(null);
-	let compareB = $state<{ initialdate: string; finaldate: string } | null>(null);
+	/**
+	 * Os dois períodos da comparação. Vivem na rota porque são **recorte**, não
+	 * estado interno do mapa — e por isso vão para a URL: uma comparação que não
+	 * dá para mandar por link não serve para jornalista, que é metade do público
+	 * (ADR-001).
+	 *
+	 * Semeados da URL quando ela traz; senão, do recorte da página: "depois" = o
+	 * período selecionado, "antes" = o imediatamente anterior de mesma duração.
+	 * Esse era o comportamento da versão anterior e **não podia** ter se perdido
+	 * ao ganhar os seletores — abrir o modo comparar num mapa vazio obriga o
+	 * leitor a configurar antes de ver qualquer coisa.
+	 */
+	const seedB = () => {
+		const p = filtersToApiParams(filters.value);
+		return p.initialdate && p.finaldate
+			? { initialdate: p.initialdate, finaldate: p.finaldate }
+			: null;
+	};
+	const seedA = () => {
+		const prev = previousPeriodParams(filtersToApiParams(filters.value));
+		return prev?.initialdate && prev?.finaldate
+			? { initialdate: prev.initialdate, finaldate: prev.finaldate }
+			: null;
+	};
+
+	const urlPeriod = (from: string, to: string) => {
+		const a = page.url.searchParams.get(from);
+		const b = page.url.searchParams.get(to);
+		return a && b ? normalizePeriod({ initialdate: a, finaldate: b }) : null;
+	};
+
+	let compareA = $state(urlPeriod('ca_de', 'ca_ate') ?? seedA());
+	let compareB = $state(urlPeriod('cb_de', 'cb_ate') ?? seedB());
+	let mapMode = $state<string>('pontos');
+
+	/**
+	 * A comparação entra na URL quando o leitor ENTRA no modo comparar, e sai
+	 * quando ele sai.
+	 *
+	 * Escrever já na montagem encheria a query string de quem nunca abre a
+	 * comparação; nunca escrever deixaria o link incompleto justo para quem está
+	 * comparando — que é exatamente quem quer mandar o link.
+	 */
+	$effect(() => {
+		if (mapMode === 'comparar') writeCompareToUrl(compareA, compareB);
+		else writeCompareToUrl(null, null);
+	});
+
+	/** Espelha a comparação na URL, do mesmo jeito que os filtros. */
+	function writeCompareToUrl(a: typeof compareA, b: typeof compareB) {
+		const next = new URLSearchParams(page.url.searchParams);
+		for (const key of ['ca_de', 'ca_ate', 'cb_de', 'cb_ate']) next.delete(key);
+		if (a) {
+			next.set('ca_de', a.initialdate);
+			next.set('ca_ate', a.finaldate);
+		}
+		if (b) {
+			next.set('cb_de', b.initialdate);
+			next.set('cb_ate', b.finaldate);
+		}
+		if (next.toString() === page.url.searchParams.toString()) return;
+		goto(`?${next}`, { replaceState: true, keepFocus: true, noScroll: true });
+	}
 
 	// Type options follow the selected period — see lib/query/filters.ts.
 	const filterOptions = createFilterOptionsQuery(() => ({
@@ -117,9 +178,11 @@
 			{highlightId}
 			{compareA}
 			{compareB}
+			onModeChange={(mode) => (mapMode = mode)}
 			onCompareChange={(a, b) => {
 				compareA = a;
 				compareB = b;
+				writeCompareToUrl(a, b);
 			}}
 		/>
 	</div>

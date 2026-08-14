@@ -210,13 +210,22 @@
 	 * leitor escolhe os dois. A versão anterior travava em "o anterior de mesma
 	 * duração", que atende um caso e nega todos os outros.
 	 */
-	const compareCell = $derived(cellForZoom(zoom));
+	/**
+	 * Célula FIXA na comparação, não a do zoom.
+	 *
+	 * Se o `cell` acompanhasse o zoom, a unidade de análise mudaria enquanto o
+	 * leitor navega: as células se juntariam, os deltas somariam diferente, e a
+	 * escala da rampa (que sai do maior movimento observado) mudaria de sentido
+	 * embaixo dele. Comparação precisa de balde estável — aproximar tem que
+	 * revelar detalhe, não reescrever o resultado.
+	 */
+	const COMPARE_CELL = 0.01;
 	const densityA = createDensityQuery(
-		() => ({ ...params, ...(compareA ?? {}), cell: compareCell }),
+		() => ({ ...params, ...(compareA ?? {}), cell: COMPARE_CELL }),
 		() => displayMode === 'comparar' && compareA !== null
 	);
 	const densityB = createDensityQuery(
-		() => ({ ...params, ...(compareB ?? {}), cell: compareCell }),
+		() => ({ ...params, ...(compareB ?? {}), cell: COMPARE_CELL }),
 		() => displayMode === 'comparar' && compareB !== null
 	);
 
@@ -806,6 +815,7 @@
 			onChange={(a, b) => onCompareChange?.(a, b)}
 			summary={compareA && compareB ? diffSummary : null}
 			loading={densityA.isLoading || densityB.isLoading}
+			failed={Boolean(densityA.error || densityB.error)}
 			{theme}
 		/>
 	{/if}

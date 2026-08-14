@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { compareGrids, summarize, bucketFor } from './comparison';
+import {
+	compareGrids,
+	summarize,
+	bucketFor,
+	normalizePeriod,
+	comparisonWarnings,
+	periodDays
+} from './comparison';
 import type { DensityFeature } from './api-types';
 
 const cell = (lng: number, lat: number, count: number) =>
@@ -101,5 +108,60 @@ describe('summarize', () => {
 		expect(s.stable).toBe(1);
 		expect(s.better).toBe(1);
 		expect(s.worse).toBe(1);
+	});
+});
+
+describe('normalizePeriod', () => {
+	it('troca pontas invertidas em vez de aceitar intervalo negativo', () => {
+		const p = normalizePeriod({ initialdate: '2026-03-31', finaldate: '2026-03-01' });
+		expect(p).toEqual({ initialdate: '2026-03-01', finaldate: '2026-03-31' });
+	});
+
+	it('prende ao chão do dataset', () => {
+		// Comparar contra 1998 é comparar contra o vazio com cara de resultado.
+		const p = normalizePeriod({ initialdate: '1998-01-01', finaldate: '2020-06-30' });
+		expect(p?.initialdate).toBe('2020-01-01');
+	});
+
+	it('período incompleto ou inválido vira null', () => {
+		expect(normalizePeriod(null)).toBeNull();
+		expect(normalizePeriod({ initialdate: '', finaldate: '2026-01-01' })).toBeNull();
+		expect(normalizePeriod({ initialdate: 'xx', finaldate: 'yy' })).toBeNull();
+	});
+});
+
+describe('comparisonWarnings', () => {
+	it('avisa quando as durações são muito diferentes', () => {
+		// 30 dias contra 365 e "80% a menos" é conclusão errada com cara de dado.
+		const w = comparisonWarnings(
+			{ initialdate: '2025-01-01', finaldate: '2025-12-31' },
+			{ initialdate: '2026-08-01', finaldate: '2026-08-30' }
+		);
+		expect(w.some((x) => x.kind === 'duracao')).toBe(true);
+	});
+
+	it('não avisa por diferença de tamanho de mês', () => {
+		const w = comparisonWarnings(
+			{ initialdate: '2026-02-01', finaldate: '2026-02-28' },
+			{ initialdate: '2026-03-01', finaldate: '2026-03-31' }
+		);
+		expect(w.some((x) => x.kind === 'duracao')).toBe(false);
+	});
+
+	it('avisa quando os períodos se sobrepõem', () => {
+		const w = comparisonWarnings(
+			{ initialdate: '2026-01-01', finaldate: '2026-06-30' },
+			{ initialdate: '2026-05-01', finaldate: '2026-08-01' }
+		);
+		expect(w.some((x) => x.kind === 'sobreposicao')).toBe(true);
+	});
+
+	it('períodos idênticos são o único aviso, e não acumulam com os outros', () => {
+		const p = { initialdate: '2026-01-01', finaldate: '2026-06-30' };
+		expect(comparisonWarnings(p, { ...p })).toEqual([{ kind: 'identicos' }]);
+	});
+
+	it('sem os dois períodos não há aviso', () => {
+		expect(comparisonWarnings(null, { initialdate: '2026-01-01', finaldate: '2026-02-01' })).toEqual([]);
 	});
 });

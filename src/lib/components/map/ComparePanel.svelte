@@ -20,7 +20,12 @@
 	 * Um mapa de diferença sem número diz "mudou"; com número diz **quanto**. É a
 	 * mesma disciplina do lede, e é o que faltava para a comparação comunicar.
 	 */
-	import type { ComparisonSummary } from '$lib/data/comparison';
+	import {
+		comparisonWarnings,
+		normalizePeriod,
+		periodDays,
+		type ComparisonSummary
+	} from '$lib/data/comparison';
 	import { divergingLegend } from '$lib/viz/colors';
 	import type { Mode } from '$lib/viz/colors';
 
@@ -35,10 +40,28 @@
 		onChange: (a: Period | null, b: Period | null) => void;
 		summary: ComparisonSummary | null;
 		loading?: boolean;
+		/** Alguma das duas densidades falhou. */
+		failed?: boolean;
 		theme?: Mode;
 	}
 
-	let { a, b, onChange, summary, loading = false, theme = 'light' }: Props = $props();
+	let {
+		a,
+		b,
+		onChange,
+		summary,
+		loading = false,
+		failed = false,
+		theme = 'light'
+	}: Props = $props();
+
+	// Todo período que entra é saneado: pontas invertidas trocam, e o intervalo
+	// é preso ao chão e ao teto do dataset. O `<input type="date">` é nativo e
+	// aceitaria 1998 sem reclamar.
+	const emit = (nextA: Period | null, nextB: Period | null) =>
+		onChange(normalizePeriod(nextA), normalizePeriod(nextB));
+
+	const warnings = $derived(comparisonWarnings(a, b));
 
 	const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -82,7 +105,7 @@
 	function setPart(which: 'a' | 'b', field: 'initialdate' | 'finaldate', value: string) {
 		const base = which === 'a' ? a : b;
 		const next = { initialdate: base?.initialdate ?? value, finaldate: base?.finaldate ?? value, [field]: value };
-		onChange(which === 'a' ? next : a, which === 'b' ? next : b);
+		emit(which === 'a' ? next : a, which === 'b' ? next : b);
 	}
 
 	const nf = new Intl.NumberFormat('pt-BR');
@@ -147,7 +170,7 @@
 					class="cursor-pointer rounded-sm border border-rule bg-transparent px-2.5 py-1 text-xs text-ink-muted transition-colors hover:border-rule-strong hover:text-ink"
 					onclick={() => {
 						const next = preset.build();
-						onChange(next.a, next.b);
+						emit(next.a, next.b);
 					}}
 				>
 					{preset.label}
@@ -164,6 +187,15 @@
 		</p>
 	{:else if loading}
 		<p class="mt-3 text-sm text-ink-faint">Comparando…</p>
+	{:else if failed}
+		<p class="mt-3 text-sm" style:color="var(--color-accent)">
+			Não foi possível carregar um dos períodos. Tente de novo, ou escolha outro
+			recorte.
+		</p>
+	{:else if summary && summary.before === 0 && summary.after === 0}
+		<p class="mt-3 text-sm text-ink-muted">
+			Nenhuma ocorrência registrada nos dois períodos — não há o que comparar.
+		</p>
 	{:else if summary}
 		<p class="mt-3 max-w-prose text-sm text-ink-muted">
 			<strong class="figure font-semibold text-ink">{nf.format(summary.after)}</strong>
@@ -197,4 +229,28 @@
 			<li class="text-ink-faint">Círculo maior = movimento maior</li>
 		</ul>
 	{/if}
+
+	<!-- Avisos editoriais. Não bloqueiam nada — o leitor compara o que quiser —,
+	     mas comparar 30 dias contra 365 e ler "60% a menos" é conclusão errada
+	     com aparência de dado, e o app não pode ficar calado sobre isso. Mesma
+	     disciplina dos pisos do lede: quando o número engana, diga. -->
+	{#each warnings as warning (warning.kind)}
+		<p class="mt-2 flex items-start gap-1.5 text-xs text-ink-muted">
+			<span aria-hidden="true" class="pt-px" style:color="var(--color-accent)">▲</span>
+			{#if warning.kind === 'duracao'}
+				<span>
+					Os períodos têm durações diferentes ({warning.daysBefore} contra
+					{warning.daysAfter} dias). A variação percentual reflete isso, não só a
+					mudança na violência.
+				</span>
+			{:else if warning.kind === 'sobreposicao'}
+				<span>
+					Os períodos se sobrepõem: as mesmas ocorrências entram nos dois lados da
+					conta.
+				</span>
+			{:else}
+				<span>Os dois períodos são iguais — a diferença será zero em toda parte.</span>
+			{/if}
+		</p>
+	{/each}
 </div>

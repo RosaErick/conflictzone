@@ -420,3 +420,34 @@ numa célula pequena; raio sozinho não diz para que lado foi.
 
 **Célula estável não é desenhada.** Um mapa coberto de cinza esconde as poucas
 células que de fato mudaram — e é justamente nelas que está a notícia.
+
+### O que faltava para valer produção
+
+Registrado porque a primeira entrega do mapa de diferença **funcionava** e mesmo
+assim não estava pronta:
+
+- **Abria vazio.** Ao ganhar os seletores, perdeu-se o padrão que a cortina
+  tinha: "depois" = recorte da página, "antes" = o anterior de mesma duração.
+  Ganhar flexibilidade não pode custar o estado inicial — abrir num mapa vazio
+  obriga a configurar antes de ver qualquer coisa. Agora vem semeado.
+- **Célula seguia o zoom.** A unidade de análise mudava enquanto o leitor
+  navegava: células se juntavam, deltas somavam diferente, e a escala da rampa
+  (que sai do maior movimento observado) mudava de sentido embaixo dele.
+  Comparação precisa de balde **estável** — aproximar revela detalhe, não
+  reescreve o resultado. `cell` fixo em 0.01.
+- **Datas sem saneamento.** O `<input type="date">` é nativo e aceitava 1998 ou
+  o ano que vem sem reclamar, produzindo comparação contra o vazio com cara de
+  resultado. Agora pontas invertidas trocam e o intervalo é preso ao chão e ao
+  teto do dataset, como o seletor principal já fazia.
+- **Sem avisos editoriais.** Comparar 30 dias contra 365 e ler "60% a menos" é
+  conclusão errada com aparência de dado. O app avisa — sem bloquear — quando as
+  durações divergem mais de 20%, quando os períodos se sobrepõem (as mesmas
+  ocorrências entrando nos dois lados da conta) e quando são idênticos. Mesma
+  disciplina dos pisos do lede: quando o número engana, diga.
+- **Não era compartilhável.** Todo o resto do recorte vive na URL; a comparação
+  não. Agora entra na query string **ao entrar no modo** e sai ao sair —
+  escrever na montagem encheria a URL de quem nunca compara, e nunca escrever
+  deixaria o link incompleto justo para quem está comparando.
+- **Sem estados de falha.** Erro numa das densidades e "os dois períodos sem
+  nenhuma ocorrência" agora são ditos, em vez de virarem um mapa vazio sem
+  explicação.

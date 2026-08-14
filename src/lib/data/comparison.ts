@@ -1,4 +1,5 @@
 import type { DensityFeature } from '$lib/data/api-types';
+import { MIN_DATE, getMaxDate } from '$lib/data/filters';
 
 /**
  * Comparação entre dois períodos, célula a célula.
@@ -151,4 +152,89 @@ export function summarize(cells: readonly CellDelta[]): ComparisonSummary {
 	const percent = before > 0 ? Math.round((delta / before) * 100) : null;
 
 	return { before, after, delta, percent, worse, better, stable };
+}
+
+
+// --- Períodos: saneamento e avisos ----------------------------------------
+
+export interface Period {
+	initialdate: string;
+	finaldate: string;
+}
+
+export type ComparisonWarning =
+	| { kind: 'duracao'; daysBefore: number; daysAfter: number }
+	| { kind: 'sobreposicao' }
+	| { kind: 'identicos' };
+
+const DAY = 86_400_000;
+const toDate = (iso: string) => new Date(`${iso}T00:00:00`);
+const toIso = (d: Date) =>
+	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Dias inclusivos entre as duas pontas. */
+export function periodDays(period: Period): number {
+	const start = toDate(period.initialdate);
+	const end = toDate(period.finaldate);
+	if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+	return Math.round((end.getTime() - start.getTime()) / DAY) + 1;
+}
+
+/**
+ * Sane um período: ordena as pontas invertidas e prende ao chão e ao teto do
+ * dataset.
+ *
+ * O resto do app já faz isso no seletor principal (`dateRange.ts`); a
+ * comparação usava `<input type="date">` cru e aceitava 1998 ou o ano que vem
+ * sem reclamar — o que produz uma comparação contra o vazio com cara de
+ * resultado.
+ */
+export function normalizePeriod(period: Period | null): Period | null {
+	if (!period?.initialdate || !period?.finaldate) return null;
+	let start = toDate(period.initialdate);
+	let end = toDate(period.finaldate);
+	if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+
+	// Pontas invertidas são erro de digitação, não intenção: troca em vez de
+	// devolver um intervalo negativo.
+	if (start > end) [start, end] = [end, start];
+
+	const floor = MIN_DATE;
+	const ceiling = getMaxDate();
+	if (start < floor) start = floor;
+	if (end > ceiling) end = ceiling;
+	if (start > end) return null;
+
+	return { initialdate: toIso(start), finaldate: toIso(end) };
+}
+
+/**
+ * Avisos editoriais sobre o par escolhido.
+ *
+ * Não bloqueiam nada — o leitor pode comparar o que quiser. Mas comparar 30
+ * dias contra 365 e ler "80% a menos" é uma conclusão errada com aparência de
+ * dado, e o app não pode ficar calado sobre isso. Mesma disciplina dos pisos do
+ * lede: quando o número engana, diga.
+ */
+export function comparisonWarnings(a: Period | null, b: Period | null): ComparisonWarning[] {
+	if (!a || !b) return [];
+	const out: ComparisonWarning[] = [];
+
+	if (a.initialdate === b.initialdate && a.finaldate === b.finaldate) {
+		return [{ kind: 'identicos' }];
+	}
+
+	const daysBefore = periodDays(a);
+	const daysAfter = periodDays(b);
+	// 20% de folga: meses têm 28 a 31 dias e ninguém quer um aviso por isso.
+	const ratio = Math.max(daysBefore, daysAfter) / Math.max(1, Math.min(daysBefore, daysAfter));
+	if (ratio > 1.2) out.push({ kind: 'duracao', daysBefore, daysAfter });
+
+	const aStart = toDate(a.initialdate).getTime();
+	const aEnd = toDate(a.finaldate).getTime();
+	const bStart = toDate(b.initialdate).getTime();
+	const bEnd = toDate(b.finaldate).getTime();
+	if (aStart <= bEnd && bStart <= aEnd) out.push({ kind: 'sobreposicao' });
+
+	return out;
 }
